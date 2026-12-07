@@ -1,0 +1,32 @@
+/* NovaOrbit Cosmic Dark Theme */
+:root,
+[data-theme='dark'] {
+  --space-black: #070b14;
+  --space-dark: #0e1424;
+  --space-navy: #161f35;
+  --space-blue: #0b3d91;
+  --space-bright-blue: #38bdf8;
+  --space-light-blue: #7dd3fc;
+  --space-purple: #8b5cf6;
+  --space-pink: #ec4899;
+  --space-orange: #f97316;
+  --space-yellow: #facc15;
+  --space-white: #f8fafc;
+  --space-gray: #64748b;
+  --space-light-gray: #94a3b8;
+
+  --background-primary: #070b14;
+  --background-secondary: #0e1424;
+  --background-tertiary: #161f35;
+  --background-elevated: #1e293b;
+  --border-subtle: rgba(148, 163, 184, 0.14);
+  --text-primary: #f8fafc;
+  --text-secondary: #94a3b8;
+  --accent-primary: #38bdf8;
+  --accent-secondary: #8b5cf6;
+  --accent-tertiary: #ec4899;
+  --highlight: #facc15;
+  --error: #f87171;
+  --success: #34d399;
+  --warning: #fbbf24;
+}

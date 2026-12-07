@@ -1,0 +1,39 @@
+/* NovaOrbit UI Animation Utilities */
+@keyframes novaPulse {
+  0%, 100% {
+    opacity: 0.75;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+}
+
+@keyframes novaSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes novaShimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.nova-animate-in {
+  animation: novaSlideUp 0.2s ease-out forwards;
+}
+
+.nova-pulse {
+  animation: novaPulse 2.4s ease-in-out infinite;
+}

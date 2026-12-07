@@ -1,0 +1,31 @@
+/* NovaOrbit Daylight Theme */
+[data-theme='light'] {
+  --space-black: #f8fafc;
+  --space-dark: #ffffff;
+  --space-navy: #eef2ff;
+  --space-blue: #1d4ed8;
+  --space-bright-blue: #0284c7;
+  --space-light-blue: #0369a1;
+  --space-purple: #6d28d9;
+  --space-pink: #db2777;
+  --space-orange: #ea580c;
+  --space-yellow: #ca8a04;
+  --space-white: #0f172a;
+  --space-gray: #64748b;
+  --space-light-gray: #475569;
+
+  --background-primary: #f8fafc;
+  --background-secondary: #ffffff;
+  --background-tertiary: #f1f5f9;
+  --background-elevated: #e2e8f0;
+  --border-subtle: rgba(15, 23, 42, 0.12);
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --accent-primary: #0284c7;
+  --accent-secondary: #6d28d9;
+  --accent-tertiary: #db2777;
+  --highlight: #ca8a04;
+  --error: #dc2626;
+  --success: #059669;
+  --warning: #d97706;
+}
