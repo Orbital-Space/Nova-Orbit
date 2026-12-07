@@ -1,427 +1,360 @@
-// ====================================================================
-// REPLACE YOUR EXISTING src/contexts/BlockchainContext.jsx WITH THIS FILE
-// ====================================================================
+import { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { API_ENDPOINTS, DEFAULT_NETWORK, getNetworkConfig } from '../config/networkConfig.js';
+import { getItem, getJson, setItem, setJson } from '../services/localStorage.js';
+import {
+  keypairFromSecret,
+  fundWithFriendbot,
+  fetchNetworkStatus,
+} from '../services/stellarSDK.js';
+import { deployProject } from '../services/compiler.js';
 
-import { createContext, useContext, useState, useEffect } from 'react';
-
-// Create the context
 const BlockchainContext = createContext(null);
+const API_URL = API_ENDPOINTS.backendBaseUrl;
 
-// API URL
-const API_URL = 'http://localhost:5001/api';
-
-// Context provider component
 export const BlockchainProvider = ({ children }) => {
-  const [network, setNetwork] = useState('testnet'); // testnet, mainnet, or local
+  const [network, setNetwork] = useState(() => getItem('network', DEFAULT_NETWORK));
   const [connected, setConnected] = useState(false);
+  const [networkStatus, setNetworkStatus] = useState(null);
   const [accounts, setAccounts] = useState([]);
-  const [activeAccount, setActiveAccount] = useState(null);
-  const [contractInstances, setContractInstances] = useState([]);
+  const [activeAccount, setActiveAccount] = useState(() => getItem('activeAccount', null));
+  const [contractInstances, setContractInstances] = useState(() => getJson('contracts', []));
+  const [transactionHistory, setTransactionHistory] = useState(() => getJson('txHistory', []));
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
-  
-  // Initialize from local storage on mount
+
   useEffect(() => {
-    const storedNetwork = localStorage.getItem('stellarIDE_network');
-    if (storedNetwork) {
-      setNetwork(storedNetwork);
-    }
-    
-    const storedActiveAccount = localStorage.getItem('stellarIDE_activeAccount');
-    if (storedActiveAccount) {
-      setActiveAccount(storedActiveAccount);
-    }
-    
-    const storedContracts = localStorage.getItem('stellarIDE_contracts');
-    if (storedContracts) {
-      try {
-        setContractInstances(JSON.parse(storedContracts));
-      } catch (error) {
-        console.error('Error parsing stored contracts:', error);
-      }
-    }
-    
-    // Load accounts from API
-    fetchAccounts();
-  }, []);
-  
-  // Save data to local storage when changed
-  useEffect(() => {
-    localStorage.setItem('stellarIDE_network', network);
+    setItem('network', network);
   }, [network]);
-  
+
   useEffect(() => {
     if (activeAccount) {
-      localStorage.setItem('stellarIDE_activeAccount', activeAccount);
+      setItem('activeAccount', activeAccount);
     }
   }, [activeAccount]);
-  
+
   useEffect(() => {
-    localStorage.setItem('stellarIDE_contracts', JSON.stringify(contractInstances));
+    setJson('contracts', contractInstances);
   }, [contractInstances]);
-  
-  // Fetch accounts from API
-  const fetchAccounts = async () => {
+
+  useEffect(() => {
+    setJson('txHistory', transactionHistory.slice(0, 50));
+  }, [transactionHistory]);
+
+  const recordTransaction = useCallback((entry) => {
+    setTransactionHistory((prev) => [
+      {
+        id: entry.hash || `tx-${Date.now()}`,
+        timestamp: new Date().toISOString(),
+        ...entry,
+      },
+      ...prev.slice(0, 49),
+    ]);
+  }, []);
+
+  const fetchAccounts = useCallback(async () => {
     setIsLoading(true);
     setError(null);
-    
     try {
       const response = await fetch(`${API_URL}/accounts`);
       const data = await response.json();
-      
       if (data.success) {
-        setAccounts(data.accounts);
-        
-        // If we have an activeAccount stored but it's not in the accounts list,
-        // and we have accounts, set the first account as active
-        if (activeAccount && 
-            data.accounts.length > 0 && 
-            !data.accounts.some(acc => acc.publicKey === activeAccount)) {
-          setActiveAccount(data.accounts[0].publicKey);
+        const list = data.accounts || [];
+        setAccounts(list);
+        if (list.length > 0 && (!activeAccount || !list.some((a) => a.publicKey === activeAccount))) {
+          setActiveAccount(list[0].publicKey);
         }
       } else {
-        console.error('Error fetching accounts:', data.error);
-        setError('Failed to load accounts');
+        setError(data.error || 'Failed to load accounts');
       }
-    } catch (error) {
-      console.error('Error fetching accounts:', error);
-      setError('Failed to load accounts');
+    } catch (err) {
+      setError(err.message || 'Failed to load accounts');
     } finally {
       setIsLoading(false);
     }
-  };
-  
-  // Fetch contract instances
-  const fetchContractInstances = async () => {
+  }, [activeAccount]);
+
+  const fetchContractInstances = useCallback(async () => {
     try {
-      // Try to fetch from API first
       const response = await fetch(`${API_URL}/contracts`);
-      
       if (response.ok) {
         const data = await response.json();
-        
-        if (data.success && data.contracts) {
+        if (data.success && Array.isArray(data.contracts)) {
           setContractInstances(data.contracts);
           return data.contracts;
         }
       }
-      
-      // If API fails or no contracts, try loading from localStorage
-      const storedContracts = localStorage.getItem('stellarIDE_contracts');
-      if (storedContracts) {
-        try {
-          const contracts = JSON.parse(storedContracts);
-          setContractInstances(contracts);
-          return contracts;
-        } catch (err) {
-          console.error('Error parsing stored contracts:', err);
-        }
+      return getJson('contracts', []);
+    } catch {
+      return getJson('contracts', []);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchAccounts();
+    fetchContractInstances();
+  }, []);
+
+  const connectToNetwork = useCallback(
+    async (targetNetwork = network) => {
+      try {
+        const status = await fetchNetworkStatus(targetNetwork);
+        setNetworkStatus(status);
+        const reachable = status.horizonReachable || status.sorobanReachable;
+        setConnected(reachable);
+        return reachable;
+      } catch (err) {
+        setConnected(false);
+        setError(err.message || `Failed to connect to ${targetNetwork}`);
+        return false;
       }
-      
-      return [];
-    } catch (error) {
-      console.error('Error fetching contract instances:', error);
-      return [];
-    }
-  };
-  
-  // Connect to Stellar network
-  const connectToNetwork = async () => {
-    try {
-      // In a real implementation, this would initialize SDK connections
-      console.log(`Connecting to ${network}...`);
-      setConnected(true);
-      return true;
-    } catch (error) {
-      console.error(`Error connecting to ${network}:`, error);
-      setConnected(false);
-      return false;
-    }
-  };
-  
-  // Disconnect from network
-  const disconnectFromNetwork = () => {
+    },
+    [network]
+  );
+
+  const disconnectFromNetwork = useCallback(() => {
     setConnected(false);
-  };
-  
-  // Change network
-  const changeNetwork = async (newNetwork) => {
-    if (newNetwork === network) return true;
-    
-    setNetwork(newNetwork);
-    
-    if (connected) {
-      // Reconnect to new network
-      return connectToNetwork();
-    }
-    
-    return true;
-  };
-  
-  // Create a new account
+    setNetworkStatus(null);
+  }, []);
+
+  const changeNetwork = useCallback(
+    async (newNetwork) => {
+      if (newNetwork === network) return true;
+      setNetwork(newNetwork);
+      if (connected) {
+        return connectToNetwork(newNetwork);
+      }
+      return true;
+    },
+    [network, connected, connectToNetwork]
+  );
+
   const createAccount = async (accountName) => {
     setIsLoading(true);
     setError(null);
-    
     try {
+      const config = getNetworkConfig(network);
       const response = await fetch(`${API_URL}/accounts`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: accountName,
-          network: network,
-          fund: true
-        })
+          network,
+          fund: Boolean(config.friendbotUrl),
+        }),
       });
-      
       const data = await response.json();
-      
-      if (data.success) {
-        // Refresh accounts list
-        await fetchAccounts();
-        
-        // Set as active account if none is set
-        if (!activeAccount) {
-          setActiveAccount(data.account.publicKey);
-        }
-        
-        return data.account;
-      } else {
-        setError(data.error || 'Failed to create account');
+      if (!data.success) {
         throw new Error(data.error || 'Failed to create account');
       }
-    } catch (error) {
-      console.error('Error creating account:', error);
-      setError(error.message || 'Failed to create account');
-      throw error;
+      await fetchAccounts();
+      if (data.account?.publicKey) {
+        setActiveAccount(data.account.publicKey);
+      }
+      return data.account;
+    } catch (err) {
+      setError(err.message || 'Failed to create account');
+      throw err;
     } finally {
       setIsLoading(false);
     }
   };
-  
-  // Import an existing account
-  const importAccount = (accountName, secretKey) => {
-    // In a real implementation, this would validate and derive public key
-    // For prototype, create a mock account
+
+  const importAccount = async (accountName, secretKey) => {
+    setIsLoading(true);
+    setError(null);
     try {
-      // Verify it looks like a secret key (starts with S and is 56 chars)
-      if (!secretKey.startsWith('S') || secretKey.length !== 56) {
-        throw new Error('Invalid secret key format');
-      }
-      
-      // Mock public key (in real app, would be derived from secret)
-      const publicKey = 'G' + secretKey.slice(1);
-      
-      // Check if account already exists
-      if (accounts.some(acc => acc.publicKey === publicKey)) {
+      const pair = keypairFromSecret(secretKey.trim());
+      if (accounts.some((acc) => acc.publicKey === pair.publicKey)) {
         throw new Error('Account already imported');
       }
-      
-      const newAccount = {
-        name: accountName,
-        publicKey,
-        privateKey: secretKey,
-        balance: '10000.0000000',
-        assets: []
-      };
-      
-      setAccounts(prev => [...prev, newAccount]);
-      
-      // If no active account, set this as active
-      if (!activeAccount) {
-        setActiveAccount(newAccount.publicKey);
+
+      const response = await fetch(`${API_URL}/accounts/import`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: accountName,
+          publicKey: pair.publicKey,
+          secretKey: pair.secretKey,
+          network,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        throw new Error(data.error || 'Failed to import account');
       }
-      
-      return newAccount;
-    } catch (error) {
-      console.error('Error importing account:', error);
-      throw error;
+
+      const importedAccount = { ...data.account, privateKey: pair.secretKey };
+      setAccounts((prev) => [...prev, importedAccount]);
+      if (!activeAccount) {
+        setActiveAccount(importedAccount.publicKey);
+      }
+      return importedAccount;
+    } catch (err) {
+      setError(err.message || 'Error importing account');
+      throw err;
+    } finally {
+      setIsLoading(false);
     }
   };
-  
-  // Remove an account
+
   const removeAccount = async (accountName) => {
     setIsLoading(true);
     setError(null);
-    
     try {
-      const response = await fetch(`${API_URL}/accounts/${accountName}`, {
-        method: 'DELETE'
+      const response = await fetch(`${API_URL}/accounts/${encodeURIComponent(accountName)}`, {
+        method: 'DELETE',
       });
-      
       const data = await response.json();
-      
-      if (data.success) {
-        // Get the public key before removing from state
-        const account = accounts.find(acc => acc.name === accountName);
-        const publicKey = account ? account.publicKey : null;
-        
-        // Remove from state
-        setAccounts(prev => prev.filter(acc => acc.name !== accountName));
-        
-        // If removing active account, set a new active account or null
-        if (activeAccount === publicKey) {
-          const remainingAccounts = accounts.filter(acc => acc.name !== accountName);
-          if (remainingAccounts.length > 0) {
-            setActiveAccount(remainingAccounts[0].publicKey);
-          } else {
-            setActiveAccount(null);
-          }
-        }
-        
-        return true;
-      } else {
+      if (!data.success) {
         setError(data.error || 'Failed to delete account');
         return false;
       }
-    } catch (error) {
-      console.error('Error removing account:', error);
-      setError(error.message || 'Failed to delete account');
+
+      const removed = accounts.find((acc) => acc.name === accountName);
+      const remaining = accounts.filter((acc) => acc.name !== accountName);
+      setAccounts(remaining);
+
+      if (removed && activeAccount === removed.publicKey) {
+        setActiveAccount(remaining[0]?.publicKey || null);
+      }
+      return true;
+    } catch (err) {
+      setError(err.message || 'Failed to delete account');
       return false;
     } finally {
       setIsLoading(false);
     }
   };
-  
-  // Get account details with balance
+
   const getAccountDetails = async (accountName) => {
     setIsLoading(true);
     setError(null);
-    
     try {
-      const response = await fetch(`${API_URL}/accounts/${accountName}`);
+      const response = await fetch(`${API_URL}/accounts/${encodeURIComponent(accountName)}`);
       const data = await response.json();
-      
-      if (data.success) {
-        // Update this account in the accounts list
-        setAccounts(prev => prev.map(acc => 
-          acc.name === accountName ? data.account : acc
-        ));
-        
-        return data.account;
-      } else {
+      if (!data.success) {
         setError(data.error || 'Failed to get account details');
         return null;
       }
-    } catch (error) {
-      console.error('Error getting account details:', error);
-      setError(error.message || 'Failed to get account details');
+      setAccounts((prev) => prev.map((acc) => (acc.name === accountName ? { ...acc, ...data.account } : acc)));
+      return data.account;
+    } catch (err) {
+      setError(err.message || 'Failed to get account details');
       return null;
     } finally {
       setIsLoading(false);
     }
   };
-  
-  // Fund account using Friendbot (testnet only)
+
   const fundAccountWithFriendbot = async (accountName) => {
-    if (network !== 'testnet') {
-      throw new Error('Friendbot is only available on testnet');
+    const config = getNetworkConfig(network);
+    if (!config.friendbotUrl) {
+      throw new Error(`Friendbot is not available on ${config.name}`);
     }
-    
+
     setIsLoading(true);
     setError(null);
-    
     try {
-      // Find the account to get public key
-      const account = accounts.find(acc => acc.name === accountName);
+      const account = accounts.find((acc) => acc.name === accountName || acc.publicKey === accountName);
       if (!account) {
         throw new Error('Account not found');
       }
-      
-      // In a real implementation, this would call Friendbot API
-      console.log(`Funding account ${accountName} with Friendbot...`);
-      
-      // Call stellar CLI to fund the account
-      const { stdout, stderr } = await execAsync(`stellar account fund ${accountName}`);
-      
-      if (stderr && stderr.includes('error')) {
-        throw new Error(stderr);
+
+      const res = await fetch(`${API_URL}/accounts/${encodeURIComponent(account.name)}/fund`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ network }),
+      });
+
+      if (!res.ok) {
+        await fundWithFriendbot(account.publicKey, network);
       }
-      
-      // After funding, get the updated account details
-      await getAccountDetails(accountName);
-      
+
+      await getAccountDetails(account.name);
+      recordTransaction({
+        type: 'friendbot-fund',
+        network,
+        account: account.publicKey,
+        status: 'success',
+        details: `Funded ${account.name} via Friendbot`,
+      });
       return true;
-    } catch (error) {
-      console.error('Error funding account with Friendbot:', error);
-      setError(error.message || 'Failed to fund account');
-      throw error;
+    } catch (err) {
+      setError(err.message || 'Failed to fund account');
+      throw err;
     } finally {
       setIsLoading(false);
     }
   };
-  
-  // Deploy a contract
-  const deployContract = async (contractName, wasmBase64, sourceHash, args = []) => {
-    if (!connected) {
-      throw new Error('Not connected to network');
+
+  const deployContract = async (projectName, sourceOverride) => {
+    const accountObj = accounts.find((acc) => acc.publicKey === activeAccount || acc.name === activeAccount);
+    const sourceAccount = sourceOverride || accountObj?.name || activeAccount;
+    if (!sourceAccount) {
+      throw new Error('No active account selected for deployment');
     }
-    
-    if (!activeAccount) {
-      throw new Error('No active account selected');
+
+    const result = await deployProject({
+      projectName,
+      network,
+      sourceAccount,
+    });
+    await fetchContractInstances();
+    recordTransaction({
+      type: 'deploy',
+      network,
+      account: sourceAccount,
+      contractId: result.contractId,
+      status: 'success',
+      details: `Deployed ${projectName}`,
+    });
+    return result;
+  };
+
+  const callContract = async (contractId, method, args = {}, options = {}) => {
+    const accountObj = accounts.find((acc) => acc.publicKey === activeAccount || acc.name === activeAccount);
+    const source = options.source || accountObj?.name || activeAccount;
+    if (!source) {
+      throw new Error('No active account selected for invocation');
     }
-    
-    try {
-      // In a real implementation, this would upload WASM and deploy contract
-      console.log(`Deploying contract ${contractName}...`);
-      
-      // Mock contract ID
-      const contractId = 'C' + Array(56).fill(0).map(() => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'[Math.floor(Math.random() * 32)]).join('');
-      
-      const newContract = {
-        name: contractName,
+
+    const response = await fetch(`${API_URL}/contracts/invoke`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
         contractId,
-        ownerKey: activeAccount,
-        network,
-        createdAt: new Date().toISOString(),
-        interface: [
-          {
-            name: 'hello',
-            args: [{ name: 'to', type: 'symbol' }],
-            returns: { type: 'vec', items: { type: 'symbol' } }
-          }
-        ]
-      };
-      
-      setContractInstances(prev => [...prev, newContract]);
-      
-      return newContract;
-    } catch (error) {
-      console.error('Error deploying contract:', error);
-      throw error;
+        function: method,
+        args,
+        source,
+        network: options.network || network,
+        simulateOnly: Boolean(options.simulateOnly),
+      }),
+    });
+    const data = await response.json();
+    if (!response.ok || !data.success) {
+      throw new Error(data.error || 'Failed to invoke contract');
     }
+
+    recordTransaction({
+      type: options.simulateOnly ? 'simulate' : 'invoke',
+      network: options.network || network,
+      account: source,
+      contractId,
+      method,
+      status: 'success',
+      details: `${method} -> ${typeof data.result === 'string' ? data.result : JSON.stringify(data.result)}`,
+    });
+    return data;
   };
-  
-  // Call a contract method
-  const callContract = async (contractId, method, args = []) => {
-    if (!connected) {
-      throw new Error('Not connected to network');
-    }
-    
-    try {
-      // In a real implementation, this would call the contract method
-      console.log(`Calling contract ${contractId} method ${method} with args:`, args);
-      
-      // Mock response
-      return {
-        success: true,
-        result: ['Hello', args[0] || 'World']
-      };
-    } catch (error) {
-      console.error(`Error calling contract ${contractId} method ${method}:`, error);
-      throw error;
-    }
-  };
-  
-  // Provide the context value
+
   const contextValue = {
     network,
     connected,
+    networkStatus,
     accounts,
     activeAccount,
     contractInstances,
+    transactionHistory,
     isLoading,
     error,
     setActiveAccount,
@@ -436,23 +369,17 @@ export const BlockchainProvider = ({ children }) => {
     deployContract,
     callContract,
     fetchAccounts,
-    fetchContractInstances
+    fetchContractInstances,
+    recordTransaction,
   };
-  
-  return (
-    <BlockchainContext.Provider value={contextValue}>
-      {children}
-    </BlockchainContext.Provider>
-  );
+
+  return <BlockchainContext.Provider value={contextValue}>{children}</BlockchainContext.Provider>;
 };
 
-// Custom hook to use the blockchain context
 export const useBlockchain = () => {
   const context = useContext(BlockchainContext);
-  
   if (!context) {
     throw new Error('useBlockchain must be used within a BlockchainProvider');
   }
-  
   return context;
 };
