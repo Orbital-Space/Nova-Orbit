@@ -52,6 +52,43 @@ const createApp = (options = {}) => {
     res.json({ success: true, message: 'API is working', service: 'novaorbit-server' });
   });
 
+  app.get('/api/health', async (_req, res) => {
+    const checkTool = async (bin, args) => {
+      try {
+        const { stdout } = await cliRunner(bin, args, { timeout: 5_000 });
+        return { installed: true, version: stdout.trim().split(/\r?\n/)[0] };
+      } catch {
+        return { installed: false, version: null };
+      }
+    };
+
+    try {
+      const [cargo, stellar, projectEntries, accountsData, contractsData] = await Promise.all([
+        checkTool('cargo', ['--version']),
+        checkTool('stellar', ['--version']),
+        fs.readdir(projectsDir, { withFileTypes: true }).catch(() => []),
+        store.getAccounts(),
+        store.getContracts(),
+      ]);
+
+      const projectCount = projectEntries.filter((e) => e.isDirectory()).length;
+      res.json({
+        success: true,
+        status: 'ok',
+        service: 'novaorbit-server',
+        toolchains: { cargo, stellar },
+        counts: {
+          projects: projectCount,
+          accounts: accountsData.accounts.length,
+          contracts: contractsData.contracts.length,
+        },
+        timestamp: new Date().toISOString(),
+      });
+    } catch (error) {
+      res.status(500).json({ success: false, status: 'error', error: error.message });
+    }
+  });
+
   // Accounts CRUD
   app.get('/api/accounts', async (_req, res) => {
     try {
