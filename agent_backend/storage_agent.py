@@ -1,10 +1,4 @@
-from groq import Groq, AsyncGroq
-import os
-
-# Initialize Groq client
-client = AsyncGroq(
-    api_key=os.environ.get("GROQ_API_KEY"),
-)
+from config import DEFAULT_MODEL, get_groq_client
 
 async def generate_prompt(user_query):
     """
@@ -185,23 +179,26 @@ async def storage_agent(user_query):
     """
     Main function to handle user input and interact with the Groq API.
     """
+    client = get_groq_client()
+    if client is None:
+        return None
+
     # Generate the prompt
     prompt = await generate_prompt(user_query)
 
     # Call the Groq API
     chat_completion = await client.chat.completions.create(
-        model="deepseek-r1-distill-llama-70b",
+        model=DEFAULT_MODEL,
         messages=[
             {
                 "role": "user",
                 "content": prompt
             }
         ],
-        temperature=0.6,  # Optimal temperature for reasoning tasks
-        max_completion_tokens=2048,  # Adjust based on complexity
+        temperature=0.6,
+        max_completion_tokens=2048,
         top_p=0.95,
-        stream=False,  # Enable streaming for incremental output
-        reasoning_format="hidden"
+        stream=False,
     )
 
     return chat_completion.choices[0].message.content

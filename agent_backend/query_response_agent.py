@@ -1,10 +1,14 @@
-from typing import List, Literal
+from typing import List
 import json
-from pydantic import BaseModel
-from groq import Groq, AsyncGroq
+from config import DEFAULT_MODEL, get_groq_client
 
-# Initialize Groq client
-groq = AsyncGroq()
+try:
+    from pydantic import BaseModel
+except ImportError:
+    class BaseModel:
+        def __init__(self, **kwargs):
+            for k, v in kwargs.items():
+                setattr(self, k, v)
 
 # Data model for the agent's response
 class Response(BaseModel):
@@ -116,6 +120,10 @@ async def extract_code_from_response(user_query: str, agent_response: str) -> Re
         "Provide your response below:"
     )
 
+    groq = get_groq_client()
+    if groq is None:
+        return Response(code_updation_required=bool(agent_response), code_requested=[agent_response])
+
     # Call the Groq API with JSON response mode
     chat_completion = await groq.chat.completions.create(
         messages=[
@@ -124,10 +132,10 @@ async def extract_code_from_response(user_query: str, agent_response: str) -> Re
                 "content": prompt,
             }
         ],
-        model="deepseek-r1-distill-llama-70b",
-        temperature=0.5,  # Set temperature to 0.5 for balanced creativity and accuracy
-        stream=False,  # Streaming is not supported in JSON mode
-        response_format={"type": "json_object"},  # Enable JSON mode
+        model=DEFAULT_MODEL,
+        temperature=0.5,
+        stream=False,
+        response_format={"type": "json_object"},
         max_completion_tokens=8192,
     )
 

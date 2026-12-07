@@ -1,18 +1,35 @@
 from typing import Literal
 import json
-from pydantic import BaseModel
-from groq import Groq, AsyncGroq
-import os
+from types import SimpleNamespace
+from config import DEFAULT_MODEL, get_groq_client
 
-# Initialize Groq client
-groq = AsyncGroq(
-    api_key=os.environ.get("GROQ_API_KEY"),
-)
+try:
+    from pydantic import BaseModel
+except ImportError:
+    class BaseModel:
+        def __init__(self, **kwargs):
+            for k, v in kwargs.items():
+                setattr(self, k, v)
+
+        @classmethod
+        def model_json_schema(cls):
+            return {"properties": {"expected_field": {"type": "string"}, "reason": {"type": "string"}}}
 
 # Data model for LLM to generate
 class Response(BaseModel):
     expected_field: Literal["general", "storage", "cross_contract", "atomic_swap"]
     reason: str
+
+
+def _heuristic_route(user_query: str) -> Response:
+    q = user_query.lower()
+    if any(k in q for k in ("swap", "atomic", "token_a", "token_b", "escrow")):
+        return Response(expected_field="atomic_swap", reason="Matched token swap/escrow keywords")
+    if any(k in q for k in ("cross", "another contract", "client::new", "contract_a")):
+        return Response(expected_field="cross_contract", reason="Matched cross-contract invocation keywords")
+    if any(k in q for k in ("store", "storage", "persist", "retrieve", "counter", "ttl")):
+        return Response(expected_field="storage", reason="Matched Soroban state storage keywords")
+    return Response(expected_field="general", reason="Default general Soroban contract routing")
 
 async def determine_agent(user_query: str) -> Response:
     """
@@ -65,6 +82,10 @@ async def determine_agent(user_query: str) -> Response:
         f"Determine which agent should handle the following query: {user_query}"
     )
 
+    groq = get_groq_client()
+    if groq is None:
+        return _heuristic_route(user_query)
+
     # Call the Groq API with JSON response mode
     chat_completion = await groq.chat.completions.create(
         messages=[
@@ -73,11 +94,10 @@ async def determine_agent(user_query: str) -> Response:
                 "content": user_message,
             }
         ],
-        model="deepseek-r1-distill-llama-70b",
-        temperature=0.5,  # Set temperature to 0 for deterministic responses
-        stream=False,  # Streaming is not supported in JSON mode
-        response_format={"type": "json_object"},  # Enable JSON mode
-        reasoning_format="hidden"
+        model=DEFAULT_MODEL,
+        temperature=0.5,
+        stream=False,
+        response_format={"type": "json_object"},
     )
 
     # Parse the JSON response into the Response model
