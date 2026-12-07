@@ -1,1 +1,0 @@
-{"rustc":8750902384292223123,"features":"","declared_features":"","target":0,"profile":0,"path":0,"deps":[[6078541607183002232,"build_script_build",false,16260340258160417994]],"local":[{"RerunIfChanged":{"output":"release/build/proc-macro2-53cfc0e579fb3e53/output","paths":["build.rs"]}}],"rustflags":[],"config":0,"compile_kind":0}
