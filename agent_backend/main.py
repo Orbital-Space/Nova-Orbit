@@ -7,6 +7,7 @@ import uvicorn
 from config import DEFAULT_MODEL, is_llm_configured
 from utils import query_handler, functioniser, explain_code
 from security_agent import audit_contract
+from test_gen_agent import generate_contract_tests
 
 app = FastAPI(title="NovaOrbit AI Agent API", version="1.0.0")
 
@@ -63,6 +64,11 @@ async def async_explain(request: ExplainRequest):
 @app.post("/audit")
 async def async_audit(request: FunCode):
     return await audit_contract(request.code)
+
+
+@app.post("/generate-tests")
+async def async_generate_tests(request: FunCode):
+    return await generate_contract_tests(request.code)
 
 
 if __name__ == "__main__":
