@@ -6,6 +6,7 @@ const cors = require('cors');
 
 const { createStorage } = require('./lib/storage');
 const { listTemplates, getTemplateFiles } = require('./lib/templates');
+const { parseRustDiagnostics, parseCargoTestOutput } = require('./lib/diagnostics');
 const {
   isValidProjectName,
   isValidAccountName,
@@ -518,6 +519,43 @@ const createApp = (options = {}) => {
         error: `Command execution failed: ${error.message}`,
         stderr: error.stderr || '',
       });
+    }
+  });
+
+  app.post('/api/projects/:name/test', async (req, res) => {
+    try {
+      const projectDir = getProjectDir(projectsDir, req.params.name);
+      if (!fsSync.existsSync(projectDir)) {
+        return res.status(404).json({ success: false, error: 'Project not found' });
+      }
+      if (!fsSync.existsSync(path.join(projectDir, 'Cargo.toml'))) {
+        return res.status(400).json({ success: false, error: 'Invalid Rust project. Cargo.toml not found.' });
+      }
+
+      try {
+        const result = await cliRunner('cargo', ['test'], { cwd: projectDir });
+        const combined = `${result.stdout || ''}\n${result.stderr || ''}`.trim();
+        const parsed = parseCargoTestOutput(combined);
+        return res.json({
+          success: true,
+          output: combined,
+          summary: parsed.summary,
+          cases: parsed.cases,
+        });
+      } catch (cmdError) {
+        const combined = `${cmdError.stdout || ''}\n${cmdError.stderr || cmdError.message}`.trim();
+        const parsed = parseCargoTestOutput(combined);
+        return res.status(400).json({
+          success: false,
+          error: 'Contract tests failed',
+          output: combined,
+          summary: parsed.summary,
+          cases: parsed.cases,
+          diagnostics: parseRustDiagnostics(combined),
+        });
+      }
+    } catch (error) {
+      handlePathError(res, error);
     }
   });
 
