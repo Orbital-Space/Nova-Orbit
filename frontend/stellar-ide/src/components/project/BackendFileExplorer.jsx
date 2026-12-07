@@ -1,5 +1,6 @@
 // src/components/project/BackendFileExplorer.jsx
 import { useState, useEffect } from 'react';
+import { useToast } from '../../contexts/ToastContext';
 import { 
   getProjectStructure, 
   createProjectFile, 
@@ -9,6 +10,7 @@ import {
 } from '../../services/BackendFileService';
 
 const BackendFileExplorer = ({ projectName, onFileSelect }) => {
+  const toast = useToast();
   const [structure, setStructure] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -114,7 +116,7 @@ const BackendFileExplorer = ({ projectName, onFileSelect }) => {
       const { path, type, name } = newItemInput;
       
       if (!name.trim()) {
-        alert('Name cannot be empty');
+        toast.warning('Name cannot be empty');
         return;
       }
       
@@ -149,7 +151,7 @@ const BackendFileExplorer = ({ projectName, onFileSelect }) => {
       }
     } catch (err) {
       console.error('Error creating item:', err);
-      alert(`Failed to create ${newItemInput.type}: ${err.message}`);
+      toast.error(`Failed to create ${newItemInput.type}: ${err.message}`);
     }
   };
   
@@ -167,7 +169,7 @@ const BackendFileExplorer = ({ projectName, onFileSelect }) => {
       setStructure(data);
     } catch (err) {
       console.error('Error deleting item:', err);
-      alert(`Failed to delete item: ${err.message}`);
+      toast.error(`Failed to delete item: ${err.message}`);
     }
   };
   
@@ -177,7 +179,7 @@ const BackendFileExplorer = ({ projectName, onFileSelect }) => {
       const { path, name } = renameInput;
       
       if (!name.trim()) {
-        alert('Name cannot be empty');
+        toast.warning('Name cannot be empty');
         return;
       }
       
@@ -209,7 +211,7 @@ const BackendFileExplorer = ({ projectName, onFileSelect }) => {
       }
     } catch (err) {
       console.error('Error renaming item:', err);
-      alert(`Failed to rename item: ${err.message}`);
+      toast.error(`Failed to rename item: ${err.message}`);
     }
   };
   

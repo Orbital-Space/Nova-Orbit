@@ -5,6 +5,7 @@
 import { useState, useEffect } from 'react';
 import { Keypair } from 'stellar-sdk';
 import { useBlockchain } from '../../contexts/BlockchainContext';
+import { useToast } from '../../contexts/ToastContext';
 import {
   buildTransactionXdr,
   fetchAccount,
@@ -14,6 +15,7 @@ import { getNetworkConfig } from '../../config/networkConfig';
 import { isValidPublicKey, isValidSecretKey } from '../../utils/validators';
 
 const TransactionBuilder = () => {
+  const toast = useToast();
   const { accounts, activeAccount, network, isLoading, recordTransaction } = useBlockchain();
   const [transactionType, setTransactionType] = useState('payment');
   const [sourceAccount, setSourceAccount] = useState('');
@@ -472,7 +474,7 @@ const TransactionBuilder = () => {
                   className="copy-button"
                   onClick={() => {
                     navigator.clipboard.writeText(buildResult.xdr);
-                    alert('XDR copied to clipboard!');
+                    toast.success('XDR copied to clipboard!');
                   }}
                 >
                   Copy
@@ -511,7 +513,7 @@ const TransactionBuilder = () => {
                   className="copy-button"
                   onClick={() => {
                     navigator.clipboard.writeText(signResult.signedXDR);
-                    alert('Signed XDR copied to clipboard!');
+                    toast.success('Signed XDR copied to clipboard!');
                   }}
                 >
                   Copy

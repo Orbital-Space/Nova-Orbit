@@ -7,6 +7,9 @@ import { ThemeProvider } from './contexts/ThemeContext';
 import { FileSystemProvider } from './contexts/FileSystemContext';
 import { BlockchainProvider } from './contexts/BlockchainContext';
 import { EditorProvider } from './contexts/EditorContext';
+import { ToastProvider } from './contexts/ToastContext';
+import ErrorBoundary from './components/common/ErrorBoundary';
+import ToastContainer from './components/common/ToastContainer';
 import App from './App';
 import BackendCodePage from './pages/BackendCodePage';
 import AccountsPage from './pages/AccountsPage';
@@ -61,15 +64,20 @@ const AppRouter = () => {
 
   // Then wrap the RouterProvider with all your context providers
   return (
-    <ThemeProvider>
-      <FileSystemProvider>
-        <BlockchainProvider>
-          <EditorProvider>
-            <RouterProvider router={router} />
-          </EditorProvider>
-        </BlockchainProvider>
-      </FileSystemProvider>
-    </ThemeProvider>
+    <ErrorBoundary>
+      <ThemeProvider>
+        <ToastProvider>
+          <FileSystemProvider>
+            <BlockchainProvider>
+              <EditorProvider>
+                <RouterProvider router={router} />
+                <ToastContainer />
+              </EditorProvider>
+            </BlockchainProvider>
+          </FileSystemProvider>
+        </ToastProvider>
+      </ThemeProvider>
+    </ErrorBoundary>
   );
 };
 

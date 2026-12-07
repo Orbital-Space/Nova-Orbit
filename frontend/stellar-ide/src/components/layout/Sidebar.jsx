@@ -3,12 +3,14 @@ import FileTree from '../editor/FileTree';
 import { useBlockchain } from '../../contexts/BlockchainContext';
 import { useFileSystem } from '../../contexts/FileSystemContext';
 import { useEditor } from '../../contexts/EditorContext';
+import { useToast } from '../../contexts/ToastContext';
 import { getNetworkConfig } from '../../config/networkConfig';
 import { searchProjectOnBackend } from '../../services/fileSystem';
 import NewProjectModal from '../projects/NewProjectModal';
 import { getProjects } from '../../services/ApiService';
 
 const Sidebar = () => {
+  const toast = useToast();
   const [activeTab, setActiveTab] = useState('files');
   const { accounts, activeAccount, createAccount, importAccount, contractInstances, network, changeNetwork } = useBlockchain();
   const {
@@ -143,19 +145,19 @@ const Sidebar = () => {
         console.log('Parsed API response:', data);
       } catch (e) {
         console.error('Failed to parse API response as JSON:', e);
-        alert('API returned invalid JSON: ' + responseText);
+        toast.error('API returned invalid JSON: ' + responseText);
         return;
       }
       
       if (response.ok) {
-        alert('API connection successful! Projects: ' + 
-              (data.projects ? JSON.stringify(data.projects) : 'No projects property in response'));
+        toast.success('API connected! Projects: ' + 
+              (data.projects ? data.projects.length : 0));
       } else {
-        alert('API returned error: ' + (data.error || response.status));
+        toast.error('API returned error: ' + (data.error || response.status));
       }
     } catch (error) {
       console.error('API test failed:', error);
-      alert('API connection failed: ' + error.message);
+      toast.error('API connection failed: ' + error.message);
     }
   };
 

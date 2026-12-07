@@ -1,9 +1,11 @@
 // src/components/blockchain/ContractDeployer.jsx
 import { useState, useEffect } from 'react';
 import { useBlockchain } from '../../contexts/BlockchainContext';
+import { useToast } from '../../contexts/ToastContext';
 import { compileProject, deployProject } from '../../services/ApiService';
 
 const ContractDeployer = ({ projectName }) => {
+  const toast = useToast();
   const [isCompiling, setIsCompiling] = useState(false);
   const [isDeploying, setIsDeploying] = useState(false);
   const [compileOutput, setCompileOutput] = useState(null);
@@ -220,7 +222,7 @@ const ContractDeployer = ({ projectName }) => {
                 className="copy-button"
                 onClick={() => {
                   navigator.clipboard.writeText(contractId);
-                  alert('Contract ID copied to clipboard!');
+                  toast.success('Contract ID copied to clipboard!');
                 }}
               >
                 Copy
