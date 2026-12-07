@@ -11,8 +11,10 @@ const AccountManager = () => {
     activeAccount, 
     setActiveAccount, 
     createAccount, 
+    importAccount,
     removeAccount,
     getAccountDetails,
+    fundAccountWithFriendbot,
     network,
     changeNetwork,
     isLoading,
@@ -81,6 +83,46 @@ const AccountManager = () => {
     }
   };
 
+  // Import an existing account via Ed25519 secret key
+  const handleImportAccount = async () => {
+    if (!newAccountName.trim() || !newSecretKey.trim()) {
+      setError('Account name and secret key are required');
+      return;
+    }
+
+    setError(null);
+    setSuccess(null);
+
+    try {
+      await importAccount(newAccountName.trim(), newSecretKey.trim());
+      setSuccess(`Account "${newAccountName.trim()}" imported successfully!`);
+      setNewAccountName('');
+      setNewSecretKey('');
+    } catch (err) {
+      setError(err.message || 'Failed to import account');
+    }
+  };
+
+  const handleCopyPublicKey = async (publicKey) => {
+    try {
+      await navigator.clipboard.writeText(publicKey);
+      setSuccess('Public key copied to clipboard!');
+    } catch {
+      setError('Could not copy public key to clipboard');
+    }
+  };
+
+  const handleFundAccount = async (name) => {
+    setError(null);
+    setSuccess(null);
+    try {
+      await fundAccountWithFriendbot(name);
+      setSuccess(`Funded "${name}" via Friendbot!`);
+    } catch (err) {
+      setError(err.message || 'Friendbot funding failed');
+    }
+  };
+
   // Refresh account balance
   const handleRefreshBalance = async (name) => {
     try {
@@ -110,6 +152,7 @@ const AccountManager = () => {
             className={`network-select ${selectedNetwork}`}
           >
             <option value="testnet">Testnet</option>
+            <option value="futurenet">Futurenet</option>
             <option value="mainnet">Mainnet</option>
             <option value="local">Local Network</option>
           </select>
@@ -177,6 +220,22 @@ const AccountManager = () => {
                       onClick={() => handleSetActiveAccount(account.publicKey)}
                     >
                       Select
+                    </button>
+                  )}
+                  <button 
+                    className="action-button refresh-balance-button"
+                    onClick={() => handleCopyPublicKey(account.publicKey)}
+                    title={account.publicKey}
+                  >
+                    Copy Key
+                  </button>
+                  {selectedNetwork !== 'mainnet' && (
+                    <button 
+                      className="action-button select-button"
+                      onClick={() => handleFundAccount(account.name)}
+                      disabled={isLoading}
+                    >
+                      Fund
                     </button>
                   )}
                   <button 
@@ -257,7 +316,7 @@ const AccountManager = () => {
             </div>
             <button 
               className="import-button"
-              onClick={() => {/* Implement key import */}}
+              onClick={handleImportAccount}
               disabled={isLoading || !newAccountName.trim() || !newSecretKey.trim()}
             >
               {isLoading ? 'Importing...' : 'Import Account'}
