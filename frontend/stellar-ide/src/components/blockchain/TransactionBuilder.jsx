@@ -3,12 +3,21 @@
 // ====================================================================
 
 import { useState, useEffect } from 'react';
+import { Keypair } from 'stellar-sdk';
 import { useBlockchain } from '../../contexts/BlockchainContext';
+import {
+  buildTransactionXdr,
+  fetchAccount,
+  getHorizonServer,
+} from '../../services/stellarSDK';
+import { getNetworkConfig } from '../../config/networkConfig';
+import { isValidPublicKey, isValidSecretKey } from '../../utils/validators';
 
 const TransactionBuilder = () => {
-  const { accounts, activeAccount, network, isLoading } = useBlockchain();
+  const { accounts, activeAccount, network, isLoading, recordTransaction } = useBlockchain();
   const [transactionType, setTransactionType] = useState('payment');
   const [sourceAccount, setSourceAccount] = useState('');
+  const [signingSecret, setSigningSecret] = useState('');
   const [destination, setDestination] = useState('');
   const [amount, setAmount] = useState('');
   const [asset, setAsset] = useState('XLM');
@@ -18,6 +27,8 @@ const TransactionBuilder = () => {
   const [buildResult, setBuildResult] = useState(null);
   const [signResult, setSignResult] = useState(null);
   const [submitResult, setSubmitResult] = useState(null);
+  const [txObject, setTxObject] = useState(null);
+  const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState(null);
   
   // Available transaction types
@@ -55,120 +66,152 @@ const TransactionBuilder = () => {
     setError(null);
   }, [transactionType]);
   
-  // Build transaction
-  const handleBuildTransaction = () => {
-    // Validate required fields
-    if (!sourceAccount) {
-      setError('Source account is required');
+  // Build real XDR transaction using stellar-sdk
+  const handleBuildTransaction = async () => {
+    if (!isValidPublicKey(sourceAccount)) {
+      setError('Valid Stellar source public key (G...) is required');
       return;
     }
-    
-    if (!destination) {
-      setError('Destination is required');
+    if (!isValidPublicKey(destination)) {
+      setError('Valid Stellar destination public key (G...) is required');
       return;
     }
-    
     if (transactionType === 'payment' || transactionType === 'createAccount') {
-      if (!amount || isNaN(parseFloat(amount)) || parseFloat(amount) <= 0) {
-        setError('Valid amount is required');
+      if (!amount || Number.isNaN(Number.parseFloat(amount)) || Number.parseFloat(amount) <= 0) {
+        setError('Valid positive amount is required');
         return;
       }
     }
-    
+
     setError(null);
     setBuildResult(null);
     setSignResult(null);
     setSubmitResult(null);
-    
+    setIsBusy(true);
+
     try {
-      // In a real implementation, this would create a transaction using Stellar SDK
-      // For prototype, we just create a mock transaction
-      const txXDR = 'AAAAAMJEOhp61ydGAAAAAPoFGHlUgXkYUGw9sEyna7QpQGmKbPj4jH//////////AAAAAAAAAAAAAAABAAAAAAAAAAEAAAABAAAAAMJEOhp61ydGAAAAAPoFGHlUgXkYUGw9sEyna7QpQGmKbPj4jH//////////AAAAAAAAAAAAAAABAAAAAQAAAADCRDoaetcnRgAAAAD6BRh5VIF5GFBsPbBMp2u0KUBpimz4+Ix//////////wAAAAAAAAAAAAAAAQAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==';
-      
-      // Set build result
+      let sequence = '0';
+      try {
+        const loaded = await fetchAccount(sourceAccount, network);
+        sequence = loaded.sequence;
+      } catch {
+        sequence = '0';
+      }
+
+      const feeStroops = String(Math.max(100, Math.round(Number.parseFloat(fee || '0.00001') * 10_000_000)));
+      const opType = transactionType === 'createAccount' ? 'createAccount' : 'payment';
+      const built = buildTransactionXdr({
+        sourcePublicKey: sourceAccount,
+        sequence,
+        operations: [{ type: opType, destination, amount: String(amount), assetCode: asset }],
+        memoText: memo,
+        feeStroops,
+        networkId: network,
+      });
+
+      setTxObject(built.transaction);
       setBuildResult({
-        xdr: txXDR,
-        hash: 'Tx' + Array(64).fill(0).map(() => '0123456789abcdef'[Math.floor(Math.random() * 16)]).join(''),
+        xdr: built.xdr,
+        hash: built.hash,
         sourceAccount,
-        sequenceNumber: '123456789',
-        fee: fee + ' XLM',
+        sequenceNumber: sequence,
+        fee: `${fee} XLM`,
         operations: [
           {
-            type: transactionType,
+            type: opType,
             source: sourceAccount,
             destination,
-            amount: amount + ' ' + asset,
-            memo: memo || '(none)'
-          }
-        ]
+            amount: `${amount} ${asset}`,
+            memo: memo || '(none)',
+          },
+        ],
       });
     } catch (err) {
-      console.error('Error building transaction:', err);
-      setError('Failed to build transaction: ' + err.message);
+      setError(`Failed to build transaction: ${err.message}`);
+    } finally {
+      setIsBusy(false);
     }
   };
-  
-  // Sign transaction
+
+  // Sign built transaction with an Ed25519 secret key
   const handleSignTransaction = () => {
-    if (!buildResult) {
+    if (!buildResult || !txObject) {
       setError('Build a transaction first');
       return;
     }
-    
+
+    const matchedAccount = accounts.find((acc) => acc.publicKey === sourceAccount);
+    const secretToUse = signingSecret.trim() || matchedAccount?.privateKey || '';
+
+    if (!isValidSecretKey(secretToUse)) {
+      setError('Enter the source account Stellar secret key (S...) in the Signing Secret field');
+      return;
+    }
+
     setError(null);
     setSignResult(null);
     setSubmitResult(null);
-    
+
     try {
-      // In a real implementation, this would sign the transaction using Stellar SDK
-      // For prototype, we just create a mock signed transaction
-      const signedXDR = buildResult.xdr + 'SIGNED';
-      
-      // Set sign result
+      const keypair = Keypair.fromSecret(secretToUse);
+      txObject.sign(keypair);
+      const signedXDR = txObject.toXDR();
+
       setSignResult({
         signedXDR,
         signatures: [
           {
             keyType: 'ed25519',
-            hint: sourceAccount.substring(0, 8),
-            signature: 'sig' + Array(128).fill(0).map(() => '0123456789abcdef'[Math.floor(Math.random() * 16)]).join('')
-          }
-        ]
+            hint: keypair.publicKey().slice(0, 8),
+            signature: txObject.hash().toString('hex'),
+          },
+        ],
       });
     } catch (err) {
-      console.error('Error signing transaction:', err);
-      setError('Failed to sign transaction: ' + err.message);
+      setError(`Failed to sign transaction: ${err.message}`);
     }
   };
-  
-  // Submit transaction
-  const handleSubmitTransaction = () => {
-    if (!signResult) {
+
+  // Submit signed transaction to Horizon
+  const handleSubmitTransaction = async () => {
+    if (!signResult || !txObject) {
       setError('Sign the transaction first');
       return;
     }
-    
+
     setError(null);
     setSubmitResult(null);
-    
+    setIsBusy(true);
+
     try {
-      // In a real implementation, this would submit the transaction to the Stellar network
-      // For prototype, we just create a mock submission result
-      
-      // Simulate network delay
-      setTimeout(() => {
-        // Set submit result
-        setSubmitResult({
-          success: true,
-          hash: buildResult.hash,
-          ledger: 40507095,
-          resultCode: 'txSUCCESS',
-          resultXDR: 'AAAAAAAAAGQAAAAAAAAAAQAAAAAAAAAJAAAAAAAAAAAAAAASFzYAvKJa'
-        });
-      }, 1000);
+      const server = getHorizonServer(network);
+      const res = await server.submitTransaction(txObject);
+      const config = getNetworkConfig(network);
+      setSubmitResult({
+        success: true,
+        hash: res.hash,
+        ledger: res.ledger,
+        resultCode: 'txSUCCESS',
+        resultXDR: res.result_xdr || '',
+        explorerUrl: config.explorerBaseUrl ? `${config.explorerBaseUrl}/tx/${res.hash}` : null,
+      });
+      recordTransaction?.({
+        type: transactionType,
+        network,
+        account: sourceAccount,
+        hash: res.hash,
+        status: 'success',
+        details: `${transactionType} ${amount} ${asset} -> ${destination.slice(0, 6)}...`,
+      });
     } catch (err) {
-      console.error('Error submitting transaction:', err);
-      setError('Failed to submit transaction: ' + err.message);
+      const resultCodes = err.response?.data?.extras?.result_codes;
+      setError(
+        resultCodes
+          ? `Submission failed (${resultCodes.transaction || 'txFAILED'}): ${JSON.stringify(resultCodes)}`
+          : `Failed to submit transaction: ${err.message}`
+      );
+    } finally {
+      setIsBusy(false);
     }
   };
   
@@ -236,6 +279,18 @@ const TransactionBuilder = () => {
             </select>
           </div>
           
+          <div className="form-row">
+            <label htmlFor="signingSecret">Signing Secret (for local Ed25519 sign):</label>
+            <input
+              id="signingSecret"
+              type="password"
+              value={signingSecret}
+              onChange={(e) => setSigningSecret(e.target.value)}
+              placeholder="Optional S... seed if not imported in browser"
+              disabled={!!signResult}
+            />
+          </div>
+
           <div className="form-row">
             <label htmlFor="destination">Destination:</label>
             <input

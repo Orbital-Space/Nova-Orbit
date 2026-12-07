@@ -8,7 +8,7 @@ import TransactionBuilder from '../components/blockchain/TransactionBuilder';
 import { useBlockchain } from '../contexts/BlockchainContext';
 
 const TransactionsPage = () => {
-  const { isLoading, error, network } = useBlockchain();
+  const { isLoading, error, network, transactionHistory } = useBlockchain();
   const [activeTab, setActiveTab] = useState('build'); // build, history
   
   const tabs = [
@@ -57,11 +57,41 @@ const TransactionsPage = () => {
               
               {isLoading ? (
                 <div className="loading-message">Loading transaction history...</div>
-              ) : (
+              ) : transactionHistory.length === 0 ? (
                 <div className="empty-history">
                   <div className="empty-icon">📜</div>
                   <h3>No Transaction History</h3>
-                  <p>Your recent transactions will appear here.</p>
+                  <p>Deployments, contract calls, and payments will appear here.</p>
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  {transactionHistory.map((item, idx) => (
+                    <div
+                      key={item.id || idx}
+                      style={{
+                        padding: '12px 14px',
+                        borderRadius: '8px',
+                        background: 'var(--background-secondary)',
+                        border: '1px solid rgba(255,255,255,0.08)',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: '12px',
+                      }}
+                    >
+                      <div>
+                        <div style={{ fontWeight: 600, fontSize: '14px' }}>
+                          [{String(item.type || 'tx').toUpperCase()}] {item.details || item.hash}
+                        </div>
+                        <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '4px' }}>
+                          Network: {item.network} • {new Date(item.timestamp).toLocaleString()}
+                        </div>
+                      </div>
+                      <span style={{ fontSize: '12px', color: '#4ade80', fontWeight: 600 }}>
+                        {item.status || 'success'}
+                      </span>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>
