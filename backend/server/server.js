@@ -5,6 +5,7 @@ const path = require('path');
 const cors = require('cors');
 
 const { createStorage } = require('./lib/storage');
+const { listTemplates, getTemplateFiles } = require('./lib/templates');
 const {
   isValidProjectName,
   isValidAccountName,
@@ -358,9 +359,13 @@ const createApp = (options = {}) => {
     }
   });
 
+  app.get('/api/templates', (_req, res) => {
+    res.json({ success: true, templates: listTemplates() });
+  });
+
   app.post('/api/projects', async (req, res) => {
     try {
-      const { name } = req.body;
+      const { name, template } = req.body;
       if (!isValidProjectName(name)) {
         return res.status(400).json({ success: false, error: 'Valid project name is required' });
       }
@@ -372,6 +377,20 @@ const createApp = (options = {}) => {
 
       await fs.mkdir(projectDir, { recursive: true });
 
+      const templateFiles = template ? getTemplateFiles(template, name) : null;
+      if (templateFiles) {
+        for (const [relPath, fileContent] of Object.entries(templateFiles)) {
+          const targetPath = resolveSafePath(projectDir, relPath);
+          await fs.mkdir(path.dirname(targetPath), { recursive: true });
+          await fs.writeFile(targetPath, fileContent);
+        }
+        return res.json({
+          success: true,
+          message: `Project created from ${template} template`,
+          template,
+        });
+      }
+
       try {
         const { stdout } = await cliRunner('stellar', ['contract', 'init', name], {
           cwd: projectsDir,
@@ -382,18 +401,15 @@ const createApp = (options = {}) => {
           cargoContent = cargoContent.replace(/name\s*=\s*"[^"]+"/, `name = "${name}"`);
           await fs.writeFile(cargoPath, cargoContent);
         }
-        res.json({ success: true, message: 'Project created successfully', output: stdout });
+        return res.json({ success: true, message: 'Project created successfully', output: stdout });
       } catch (cmdError) {
-        await fs.mkdir(path.join(projectDir, 'src'), { recursive: true });
-        await fs.writeFile(
-          path.join(projectDir, 'src', 'lib.rs'),
-          '#![no_std]\nuse soroban_sdk::{contract, contractimpl, symbol_short, vec, Env, Symbol, Vec};\n\n#[contract]\npub struct Contract;\n\n#[contractimpl]\nimpl Contract {\n    pub fn hello(env: Env, to: Symbol) -> Vec<Symbol> {\n        vec![&env, symbol_short!("Hello"), to]\n    }\n}\n'
-        );
-        await fs.writeFile(
-          path.join(projectDir, 'Cargo.toml'),
-          `[package]\nname = "${name}"\nversion = "0.1.0"\nedition = "2021"\n\n[lib]\ncrate-type = ["cdylib"]\n\n[dependencies]\nsoroban-sdk = "22.0.0"\n`
-        );
-        res.json({
+        const fallbackFiles = getTemplateFiles('hello-world', name);
+        for (const [relPath, fileContent] of Object.entries(fallbackFiles)) {
+          const targetPath = resolveSafePath(projectDir, relPath);
+          await fs.mkdir(path.dirname(targetPath), { recursive: true });
+          await fs.writeFile(targetPath, fileContent);
+        }
+        return res.json({
           success: true,
           message: 'Project created with Soroban starter template',
           error: cmdError.message,
@@ -401,6 +417,19 @@ const createApp = (options = {}) => {
       }
     } catch (error) {
       res.status(500).json({ success: false, error: error.message });
+    }
+  });
+
+  app.delete('/api/projects/:name', async (req, res) => {
+    try {
+      const projectDir = getProjectDir(projectsDir, req.params.name);
+      if (!fsSync.existsSync(projectDir)) {
+        return res.status(404).json({ success: false, error: 'Project not found' });
+      }
+      await fs.rm(projectDir, { recursive: true, force: true });
+      res.json({ success: true, message: 'Project deleted successfully' });
+    } catch (error) {
+      handlePathError(res, error);
     }
   });
 
