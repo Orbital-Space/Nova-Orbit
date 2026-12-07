@@ -8,9 +8,16 @@ const { createStorage } = require('./lib/storage');
 const { listTemplates, getTemplateFiles } = require('./lib/templates');
 const { parseRustDiagnostics, parseCargoTestOutput } = require('./lib/diagnostics');
 const {
+  derivePublicKeyFromSecret,
+  fetchHorizonBalance,
+  fundAccountViaFriendbot,
+} = require('./lib/stellarKeys');
+const {
   isValidProjectName,
   isValidAccountName,
   isValidNetwork,
+  isValidPublicKey,
+  isValidSecretKey,
   resolveSafePath,
   runCliCommand,
 } = require('./lib/validation');
@@ -42,6 +49,7 @@ const createApp = (options = {}) => {
   const accountsFile = options.accountsFile || path.join(__dirname, 'accounts.json');
   const contractsFile = options.contractsFile || path.join(__dirname, 'contracts.json');
   const cliRunner = options.cliRunner || runCliCommand;
+  const fetchImpl = options.fetchImpl || globalThis.fetch;
 
   const store = createStorage({ projectsDir, accountsFile, contractsFile });
   store.ensureInitialized();
@@ -169,6 +177,97 @@ const createApp = (options = {}) => {
     }
   });
 
+  app.post('/api/accounts/import', async (req, res) => {
+    try {
+      const { name, secretKey, publicKey: providedPublicKey, network = 'testnet' } = req.body;
+      if (!isValidAccountName(name)) {
+        return res.status(400).json({ success: false, error: 'Valid account name is required' });
+      }
+      if (!isValidNetwork(network)) {
+        return res.status(400).json({ success: false, error: 'Unsupported Stellar network' });
+      }
+
+      let resolvedPublicKey = providedPublicKey;
+      if (secretKey) {
+        if (!isValidSecretKey(secretKey)) {
+          return res.status(400).json({ success: false, error: 'Invalid Stellar secret key' });
+        }
+        resolvedPublicKey = derivePublicKeyFromSecret(secretKey);
+      } else if (!isValidPublicKey(resolvedPublicKey)) {
+        return res.status(400).json({
+          success: false,
+          error: 'Either a valid Stellar secretKey (S...) or publicKey (G...) is required',
+        });
+      }
+
+      const accountsData = await store.getAccounts();
+      if (
+        accountsData.accounts.some(
+          (a) => a.name === name || a.publicKey === resolvedPublicKey
+        )
+      ) {
+        return res.status(409).json({
+          success: false,
+          error: 'An account with this name or public key already exists',
+        });
+      }
+
+      const newAccount = {
+        name,
+        publicKey: resolvedPublicKey,
+        network,
+        createdAt: new Date().toISOString(),
+        isImported: true,
+      };
+      accountsData.accounts.push(newAccount);
+      await store.saveAccounts(accountsData);
+
+      res.json({ success: true, account: newAccount, message: 'Account imported successfully' });
+    } catch (error) {
+      res.status(400).json({ success: false, error: error.message });
+    }
+  });
+
+  app.post('/api/accounts/:name/fund', async (req, res) => {
+    try {
+      const { name } = req.params;
+      if (!isValidAccountName(name)) {
+        return res.status(400).json({ success: false, error: 'Invalid account name' });
+      }
+      const accountsData = await store.getAccounts();
+      const account = accountsData.accounts.find((a) => a.name === name || a.publicKey === name);
+      if (!account) {
+        return res.status(404).json({ success: false, error: 'Account not found' });
+      }
+
+      const network = req.body?.network || account.network || 'testnet';
+      try {
+        const friendbotRes = await fundAccountViaFriendbot(account.publicKey, network, fetchImpl);
+        account.isFunded = true;
+        await store.saveAccounts(accountsData);
+        return res.json({
+          success: true,
+          message: `Account ${account.name} funded via Friendbot`,
+          account,
+          friendbot: friendbotRes,
+        });
+      } catch (httpErr) {
+        const { stdout } = await cliRunner('stellar', ['keys', 'fund', account.name, '--network', network]);
+        account.isFunded = true;
+        await store.saveAccounts(accountsData);
+        return res.json({
+          success: true,
+          message: `Account ${account.name} funded via Stellar CLI`,
+          account,
+          output: stdout,
+          fallbackReason: httpErr.message,
+        });
+      }
+    } catch (error) {
+      res.status(500).json({ success: false, error: error.message });
+    }
+  });
+
   app.get('/api/accounts/:name', async (req, res) => {
     try {
       const { name } = req.params;
@@ -182,15 +281,16 @@ const createApp = (options = {}) => {
       }
 
       try {
-        const { stdout, stderr } = await cliRunner('stellar', ['keys', 'fund', name], {
-          timeout: 10_000,
-        }).catch(() => ({ stdout: '', stderr: '' }));
-        if (stdout && !stderr) {
-          const match = stdout.match(/XLM\s+([0-9.]+)/);
-          if (match?.[1]) account.balance = match[1];
+        const horizonBalance = await fetchHorizonBalance(
+          account.publicKey,
+          account.network || 'testnet',
+          fetchImpl
+        );
+        if (horizonBalance !== null) {
+          account.balance = horizonBalance;
         }
       } catch {
-        // Balance lookup is optional
+        // Horizon balance lookup is optional
       }
 
       res.json({ success: true, account });
