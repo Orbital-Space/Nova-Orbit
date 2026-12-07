@@ -2,6 +2,19 @@
 // This component adds GitHub Copilot-like functionality to the editor
 // It allows users to select code and ask questions about it
 import { useState, useEffect, useRef } from 'react';
+import { API_ENDPOINTS } from '../../config/networkConfig';
+
+const COPILOT_PRESETS = [
+  { label: 'Explain', prompt: 'Explain how this Soroban code works.' },
+  { label: 'Fix Error', prompt: 'Identify bugs or Soroban pitfalls and fix them.' },
+  { label: 'Add Auth', prompt: 'Add proper caller.require_auth() authorization checks.' },
+  { label: 'Optimize TTL', prompt: 'Optimize Soroban storage usage and add extend_ttl.' },
+];
+
+const extractFirstCodeBlock = (text = '') => {
+  const match = text.match(/```(?:rust)?\s*\n([\s\S]*?)```/);
+  return match ? match[1].trim() : null;
+};
 
 // Simple function to parse markdown-like formatting in the response
 const parseResponseMarkdown = (text) => {
@@ -182,7 +195,7 @@ const CopilotAssistant = ({ editor, monaco }) => {
     console.log("Sending to agent:", payload);
     
     try {
-      const response = await fetch('http://localhost:8000/ai', {
+      const response = await fetch(`${API_ENDPOINTS.agentBaseUrl}/ai`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
@@ -305,6 +318,17 @@ const CopilotAssistant = ({ editor, monaco }) => {
     setDebugInfo(null);
     setError(null);
   };
+
+  const handleApplyToEditor = () => {
+    const codeSnippet = extractFirstCodeBlock(getResponseText());
+    if (!codeSnippet || !editor) return;
+    const selection = editor.getSelection();
+    if (!selection) return;
+    editor.executeEdits('novaorbit-copilot', [
+      { range: selection, text: codeSnippet, forceMoveMarkers: true },
+    ]);
+    handleReset();
+  };
   
   if (!isVisible) return null;
   
@@ -331,6 +355,26 @@ const CopilotAssistant = ({ editor, monaco }) => {
           <div className="selected-code-info">
             <div className="selection-label">Selected code ({selectedCode.length} characters):</div>
             <div className="selection-preview">{selectedCode.length > 100 ? selectedCode.substring(0, 100) + '...' : selectedCode}</div>
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginBottom: '8px' }}>
+            {COPILOT_PRESETS.map((preset) => (
+              <button
+                key={preset.label}
+                type="button"
+                onClick={() => setPrompt(preset.prompt)}
+                style={{
+                  fontSize: '11px',
+                  padding: '3px 7px',
+                  borderRadius: '4px',
+                  border: '1px solid rgba(255,255,255,0.14)',
+                  background: 'rgba(99,102,241,0.14)',
+                  color: '#c7d2fe',
+                  cursor: 'pointer',
+                }}
+              >
+                {preset.label}
+              </button>
+            ))}
           </div>
           <input
             type="text"
@@ -392,6 +436,15 @@ const CopilotAssistant = ({ editor, monaco }) => {
                   Copilot Response
                 </div>
                 <div className="response-actions">
+                  {extractFirstCodeBlock(getResponseText()) && (
+                    <button
+                      className="edit-button"
+                      onClick={handleApplyToEditor}
+                      title="Replace selection with suggested code"
+                    >
+                      ✓ Apply
+                    </button>
+                  )}
                   <button 
                     className="edit-button"
                     onClick={() => setIsPrompting(true)}
