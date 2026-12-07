@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="novaCore" x1="24" y1="24" x2="104" y2="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="55%" stop-color="#6366f1"/>
+      <stop offset="100%" stop-color="#ec4899"/>
+    </linearGradient>
+    <linearGradient id="orbitRing" x1="12" y1="96" x2="116" y2="32" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22d3ee"/>
+      <stop offset="100%" stop-color="#a855f7"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="#090d16"/>
+  <circle cx="64" cy="64" r="46" stroke="url(#orbitRing)" stroke-width="2.5" stroke-dasharray="6 4" opacity="0.55"/>
+  <ellipse cx="64" cy="64" rx="50" ry="20" transform="rotate(-26 64 64)" stroke="url(#orbitRing)" stroke-width="3.5"/>
+  <circle cx="64" cy="64" r="21" fill="url(#novaCore)"/>
+  <path d="M64 36L69 57L90 62L69 67L64 88L59 67L38 62L59 57Z" fill="#f8fafc" opacity="0.92"/>
+  <circle cx="103" cy="45" r="6" fill="#38bdf8"/>
+  <circle cx="26" cy="83" r="4.5" fill="#f472b6"/>
+</svg>

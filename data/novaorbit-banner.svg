@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 200" fill="none">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="800" y2="200" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#070b14"/>
+      <stop offset="50%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#1e1b4b"/>
+    </linearGradient>
+    <linearGradient id="textGrad" x1="180" y1="60" x2="620" y2="140" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="50%" stop-color="#818cf8"/>
+      <stop offset="100%" stop-color="#f472b6"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="200" rx="20" fill="url(#bgGrad)"/>
+  <circle cx="95" cy="100" r="56" stroke="#38bdf8" stroke-opacity="0.25" stroke-width="2" stroke-dasharray="5 5"/>
+  <ellipse cx="95" cy="100" rx="60" ry="22" transform="rotate(-24 95 100)" stroke="#818cf8" stroke-width="3.5"/>
+  <circle cx="95" cy="100" r="24" fill="url(#textGrad)"/>
+  <path d="M95 72L100 94L122 99L100 104L95 126L90 104L68 99L90 94Z" fill="#ffffff"/>
+  <circle cx="145" cy="77" r="6" fill="#38bdf8"/>
+  <text x="190" y="102" font-family="Inter, Segoe UI, sans-serif" font-size="52" font-weight="800" fill="url(#textGrad)">NovaOrbit</text>
+  <text x="192" y="138" font-family="Inter, Segoe UI, sans-serif" font-size="18" fill="#cbd5e1">AI-Native Stellar &amp; Soroban Smart Contract Studio</text>
+</svg>
