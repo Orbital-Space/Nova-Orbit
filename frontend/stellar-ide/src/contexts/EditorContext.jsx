@@ -1,5 +1,7 @@
-import { createContext, useContext, useState, useEffect } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { useFileSystem } from './FileSystemContext';
+import { DEFAULT_EDITOR_SETTINGS } from '../config/editorConfig.js';
+import { getJson, setJson } from '../services/localStorage.js';
 
 // Create the context
 const EditorContext = createContext(null);
@@ -9,14 +11,11 @@ export const EditorProvider = ({ children }) => {
   const [openFiles, setOpenFiles] = useState([]);
   const [activeFile, setActiveFile] = useState(null);
   const [editorHistory, setEditorHistory] = useState({}); // For undo/redo functionality
-  const [editorSettings, setEditorSettings] = useState({
-    fontSize: 14,
-    tabSize: 2,
-    autoSave: true,
-    wordWrap: 'off',
-    minimap: true,
-    lineNumbers: true,
-  });
+  const [diagnostics, setDiagnostics] = useState([]);
+  const [editorSettings, setEditorSettings] = useState(() => ({
+    ...DEFAULT_EDITOR_SETTINGS,
+    ...(getJson('editorSettings', {}) || {}),
+  }));
   
   const { 
     getFileContent, 
@@ -318,37 +317,25 @@ export const EditorProvider = ({ children }) => {
     ));
   };
   
+  const clearDiagnostics = useCallback(() => setDiagnostics([]), []);
+
   // Update editor settings
   const updateEditorSettings = (newSettings) => {
-    setEditorSettings(prev => ({
-      ...prev,
-      ...newSettings
-    }));
-    
-    // Save settings to local storage
-    localStorage.setItem('stellarIDE_editorSettings', JSON.stringify({
-      ...editorSettings,
-      ...newSettings
-    }));
+    setEditorSettings((prev) => {
+      const merged = { ...prev, ...newSettings };
+      setJson('editorSettings', merged);
+      return merged;
+    });
   };
-  
-  // Load editor settings from local storage on mount
-  useEffect(() => {
-    const storedSettings = localStorage.getItem('stellarIDE_editorSettings');
-    if (storedSettings) {
-      try {
-        setEditorSettings(JSON.parse(storedSettings));
-      } catch (error) {
-        console.error('Error parsing editor settings:', error);
-      }
-    }
-  }, []);
   
   // Provide the context value
   const contextValue = {
     openFiles,
     activeFile,
     editorSettings,
+    diagnostics,
+    setDiagnostics,
+    clearDiagnostics,
     setActiveFile,
     openFile,
     closeFile,

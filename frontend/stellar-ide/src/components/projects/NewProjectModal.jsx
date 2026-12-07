@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { useFileSystem } from '../../contexts/FileSystemContext';
+import { PROJECT_TEMPLATES } from '../../utils/constants.js';
 
 const NewProjectModal = ({ onClose, onProjectCreated }) => {
   const [newProjectName, setNewProjectName] = useState('');
-  const [projectType, setProjectType] = useState('token');
+  const [projectType, setProjectType] = useState('hello-world');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
   const { createProject } = useFileSystem();
@@ -26,7 +27,7 @@ const NewProjectModal = ({ onClose, onProjectCreated }) => {
     setIsLoading(true);
     
     try {
-      await createProject(newProjectName);
+      await createProject(newProjectName, projectType);
       
       // Notify parent component
       if (onProjectCreated) {
@@ -77,9 +78,11 @@ const NewProjectModal = ({ onClose, onProjectCreated }) => {
               onChange={(e) => setProjectType(e.target.value)}
               disabled={isLoading}
             >
-              <option value="token">Token Contract</option>
-              <option value="hello-world">Hello World</option>
-              <option value="escrow">Escrow Contract</option>
+              {PROJECT_TEMPLATES.map((tpl) => (
+                <option key={tpl.id} value={tpl.id}>
+                  {tpl.name} — {tpl.description}
+                </option>
+              ))}
             </select>
           </div>
           

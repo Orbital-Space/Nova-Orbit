@@ -19,6 +19,7 @@ const CodeEditor = () => {
     openFiles, 
     updateFileContent,
     editorSettings,
+    diagnostics,
     saveCurrentFile,
     undoEdit,
     redoEdit
@@ -430,6 +431,30 @@ const CodeEditor = () => {
       lineNumbers: editorSettings.lineNumbers ? 'on' : 'off'
     });
   }, [editorSettings]);
+
+  // Apply compiler diagnostics markers to active Monaco model
+  useEffect(() => {
+    if (isMonacoLoading || !monaco || !editorInstanceRef.current || !activeFile) return;
+    const model = editorInstanceRef.current.getModel();
+    if (!model) return;
+
+    const normalizedActive = activeFile.replace(/\\/g, '/');
+    const markers = (diagnostics || [])
+      .filter((d) => !d.file || normalizedActive.endsWith(d.file.replace(/^\.\//, '')))
+      .map((d) => ({
+        startLineNumber: Math.max(1, d.line || 1),
+        startColumn: Math.max(1, d.column || 1),
+        endLineNumber: Math.max(1, d.line || 1),
+        endColumn: Math.max(2, (d.column || 1) + 12),
+        message: d.code ? `[${d.code}] ${d.message}` : d.message,
+        severity:
+          d.severity === 'error'
+            ? monaco.MarkerSeverity.Error
+            : monaco.MarkerSeverity.Warning,
+      }));
+
+    monaco.editor.setModelMarkers(model, 'novaorbit-compiler', markers);
+  }, [diagnostics, activeFile, monaco, isMonacoLoading]);
   
   return (
     <div className="code-editor-container">
