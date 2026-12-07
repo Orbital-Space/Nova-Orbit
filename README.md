@@ -4,8 +4,6 @@
 
 ### **AI-Native Stellar & Soroban Smart Contract Studio**
 
-> Personalized and extended from [`RudrakshSJoshi/StellarOrbit`](https://github.com/RudrakshSJoshi/StellarOrbit) by [**CodingBabe-1**](https://github.com/CodingBabe-1), preserving the complete original commit history and contributor attribution.
-
 ---
 
 ## ✨ What's in NovaOrbit
@@ -80,7 +78,7 @@ Runs at `http://localhost:8000`. Health check: `GET http://localhost:8000/health
 
 ## 👥 Attribution & Credits
 
-NovaOrbit is built on top of **StellarOrbit** (Aleph Hackathon 2024 Stellar Track Winner & Top Overall Project). All original git commits and contributors are retained intact:
+NovaOrbit is built on top of **StellarOrbit** (Aleph Hackathon 2024 Stellar Track Winner & Top Overall Project).
 
 - **Maintainer & NovaOrbit Personalization**: [CodingBabe-1](https://github.com/CodingBabe-1)
 - **Original StellarOrbit Creators & Contributors**:
