@@ -387,12 +387,23 @@ const createApp = (options = {}) => {
 
   app.post('/api/contracts/invoke', async (req, res) => {
     try {
-      const { contractId, function: functionName, args = [], source, network = 'testnet' } = req.body;
+      const {
+        contractId,
+        function: functionName,
+        args = [],
+        source,
+        network = 'testnet',
+        simulateOnly = false,
+      } = req.body;
+
       if (!contractId || !functionName || !source) {
         return res.status(400).json({
           success: false,
           error: 'Contract ID, function name, and source account are required',
         });
+      }
+      if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(functionName)) {
+        return res.status(400).json({ success: false, error: 'Invalid contract function name' });
       }
       if (!isValidNetwork(network)) {
         return res.status(400).json({ success: false, error: 'Unsupported Stellar network' });
@@ -402,19 +413,27 @@ const createApp = (options = {}) => {
         'contract',
         'invoke',
         '--id',
-        contractId,
+        String(contractId),
         '--source',
-        source,
+        String(source),
         '--network',
         network,
-        '--',
-        functionName,
       ];
+      if (simulateOnly) {
+        cliArgs.push('--sim-only');
+      }
+      cliArgs.push('--', functionName);
 
       if (Array.isArray(args)) {
         args.forEach((arg) => {
-          if (arg !== null && arg !== undefined && String(arg).length > 0) {
-            cliArgs.push(`--${String(arg)}`);
+          if (arg && typeof arg === 'object' && arg.name) {
+            const val = arg.value;
+            if (val !== null && val !== undefined && String(val).length > 0) {
+              cliArgs.push(`--${String(arg.name)}`, String(val));
+            }
+          } else if (arg !== null && arg !== undefined && String(arg).length > 0) {
+            const s = String(arg);
+            cliArgs.push(s.startsWith('--') ? s : `--${s}`);
           }
         });
       } else if (args && typeof args === 'object') {
@@ -440,7 +459,12 @@ const createApp = (options = {}) => {
         }
       }
 
-      res.json({ success: true, result, output: stdout });
+      res.json({
+        success: true,
+        simulated: Boolean(simulateOnly),
+        result,
+        output: stdout,
+      });
     } catch (error) {
       res.status(500).json({ success: false, error: error.message });
     }
