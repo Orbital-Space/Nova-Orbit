@@ -1,13 +1,33 @@
 import { useState, useRef } from 'react';
 import EditorTabs from '../editor/EditorTabs';
+import EditorToolbar from '../editor/EditorToolbar';
 import CodeEditor from '../editor/CodeEditor';
 import Terminal from '../terminal/Terminal';
+import AIAssistant from '../ai/AIAssistant';
+import { useFileSystem } from '../../contexts/FileSystemContext';
+import { useEditor } from '../../contexts/EditorContext';
+import { useCompiler } from '../../hooks/useCompiler';
 
 const WorkspaceLayout = () => {
   const [terminalHeight, setTerminalHeight] = useState(200);
   const [isTerminalVisible, setIsTerminalVisible] = useState(true);
+  const [isAIOpen, setIsAIOpen] = useState(false);
+  const { activeProject } = useFileSystem();
+  const { setDiagnostics, clearDiagnostics } = useEditor();
+  const { runTests, isTesting } = useCompiler();
   const resizeRef = useRef(null);
   const workspaceRef = useRef(null);
+
+  const handleQuickTest = async () => {
+    if (!activeProject) return;
+    setIsTerminalVisible(true);
+    try {
+      await runTests(activeProject);
+      clearDiagnostics();
+    } catch (err) {
+      setDiagnostics(err.payload?.diagnostics || []);
+    }
+  };
   
   const startResize = (e) => {
     e.preventDefault();
@@ -40,11 +60,17 @@ const WorkspaceLayout = () => {
   };
   
   return (
-    <div className="workspace" ref={workspaceRef}>
-      <div className="editor-container">
-        <EditorTabs />
-        <CodeEditor />
-      </div>
+    <div className="workspace-shell">
+      <div className="workspace" ref={workspaceRef}>
+        <div className="editor-container">
+          <EditorTabs />
+          <EditorToolbar
+            onRunTests={handleQuickTest}
+            onOpenAI={() => setIsAIOpen((prev) => !prev)}
+            isTesting={isTesting}
+          />
+          <CodeEditor />
+        </div>
       
       {isTerminalVisible && (
         <>
@@ -70,8 +96,16 @@ const WorkspaceLayout = () => {
           </button>
         </div>
       )}
-      
+      </div>
+      <AIAssistant isOpen={isAIOpen} onClose={() => setIsAIOpen(false)} />
+
       <style jsx>{`
+        .workspace-shell {
+          flex: 1;
+          display: flex;
+          height: 100%;
+          overflow: hidden;
+        }
         .workspace {
           flex: 1;
           display: flex;

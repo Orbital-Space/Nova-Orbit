@@ -31,18 +31,23 @@ export const checkAgentHealth = async (signal) => {
 };
 
 /**
- * Send a general Soroban coding, debugging, or optimization prompt to `/agent`.
+ * Send a general Soroban coding, debugging, or optimization prompt to `/ai`.
  */
-export const askAgent = async ({ query, code = '', mode = 'copilot', signal }) => {
+export const askAgent = async ({ query, code = '', mode = 'assistance', signal }) => {
   const data = await postJson(
-    `${API_ENDPOINTS.agentBaseUrl}/agent`,
-    { query, code, mode },
+    `${API_ENDPOINTS.agentBaseUrl}/ai`,
+    {
+      request_type: mode,
+      user_code: code,
+      context: query,
+    },
     signal
   );
 
+  const rawText = data.agent_response ?? data.reply ?? data.result ?? '';
   return {
     ...data,
-    reply: unescapeAgentText(data.reply ?? data.result ?? ''),
+    reply: unescapeAgentText(rawText),
     explanation: unescapeAgentText(data.explanation ?? ''),
     optimization: unescapeAgentText(data.optimization ?? ''),
     code: data.code ? unescapeAgentText(data.code) : '',
@@ -64,7 +69,7 @@ export const explainCode = async ({ code, query = 'Explain this Soroban code', s
       explanation: unescapeAgentText(data.explanation ?? data.reply ?? ''),
     };
   } catch {
-    return askAgent({ query, code, mode: 'copilot', signal });
+    return askAgent({ query, code, mode: 'explanation', signal });
   }
 };
 
