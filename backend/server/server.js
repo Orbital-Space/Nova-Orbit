@@ -7,6 +7,7 @@ const cors = require('cors');
 const { createStorage } = require('./lib/storage');
 const { listTemplates, getTemplateFiles } = require('./lib/templates');
 const { parseRustDiagnostics, parseCargoTestOutput } = require('./lib/diagnostics');
+const { parseSorobanAbi } = require('./lib/abiParser');
 const {
   derivePublicKeyFromSecret,
   fetchHorizonBalance,
@@ -383,6 +384,15 @@ const createApp = (options = {}) => {
     } catch (error) {
       res.status(500).json({ success: false, error: error.message });
     }
+  });
+
+  app.post('/api/contracts/parse-abi', (req, res) => {
+    const { code } = req.body || {};
+    if (!code || typeof code !== 'string') {
+      return res.status(400).json({ success: false, error: 'Contract Rust code is required' });
+    }
+    const abi = parseSorobanAbi(code);
+    res.json({ success: true, functions: abi.functions, source: 'deterministic-rust-parser' });
   });
 
   app.post('/api/contracts/invoke', async (req, res) => {
