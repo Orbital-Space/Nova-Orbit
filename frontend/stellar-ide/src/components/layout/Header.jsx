@@ -4,7 +4,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useFileSystem } from '../../contexts/FileSystemContext';
 import { useBlockchain } from '../../contexts/BlockchainContext';
-import stellarLogo from '../../assets/stellar_ide_logo.png'; // Import the logo
+import novaLogo from '../../assets/novaorbit-logo.svg';
 
 const Header = () => {
   const { theme, toggleTheme } = useTheme();
@@ -47,8 +47,8 @@ const Header = () => {
     <header className="header">
       <div className="header-left">
         <div className="logo">
-          <img src={stellarLogo} alt="Stellar Orbit Logo" className="logo-image" />
-          <h1 className="logo-text">Stellar Orbit</h1>
+          <img src={novaLogo} alt="NovaOrbit Logo" className="logo-image" />
+          <h1 className="logo-text">NovaOrbit</h1>
         </div>
         
         <nav className="main-nav">
@@ -82,6 +82,7 @@ const Header = () => {
             className={`network-select ${network}`}
           >
             <option value="testnet">Testnet</option>
+            <option value="futurenet">Futurenet</option>
             <option value="mainnet">Mainnet</option>
             <option value="local">Local Network</option>
           </select>

@@ -463,7 +463,7 @@ const CodeEditor = () => {
                 <div className="welcome-satellite"></div>
               </div>
             </div>
-            <h2 className="welcome-title">Welcome to Stellar IDE</h2>
+            <h2 className="welcome-title">Welcome to NovaOrbit</h2>
             <p className="welcome-message">
               Get started by creating a new file or selecting an existing one from the file explorer.
             </p>
