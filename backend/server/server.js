@@ -768,6 +768,59 @@ const createApp = (options = {}) => {
     }
   });
 
+  // Project-wide filename and content search
+  app.get('/api/projects/:name/search', async (req, res) => {
+    try {
+      const query = String(req.query.q || '').trim().toLowerCase();
+      if (!query) {
+        return res.status(400).json({ success: false, error: 'Query parameter q is required' });
+      }
+      const projectDir = getProjectDir(projectsDir, req.params.name);
+      if (!fsSync.existsSync(projectDir)) {
+        return res.status(404).json({ success: false, error: 'Project not found' });
+      }
+
+      const results = [];
+      const walk = async (dir, basePath = '') => {
+        const entries = await fs.readdir(dir, { withFileTypes: true });
+        for (const entry of entries) {
+          if (entry.name === 'node_modules' || entry.name === 'target' || entry.name === '.git') {
+            continue;
+          }
+          const fullPath = path.join(dir, entry.name);
+          const relPath = (basePath ? `${basePath}/${entry.name}` : entry.name).replace(/\\/g, '/');
+
+          if (entry.isDirectory()) {
+            await walk(fullPath, relPath);
+            continue;
+          }
+
+          const stat = await fs.stat(fullPath);
+          if (stat.size > 512 * 1024) continue;
+
+          const pathMatch = relPath.toLowerCase().includes(query);
+          const text = await fs.readFile(fullPath, 'utf8').catch(() => '');
+          const lines = text.split(/\r?\n/);
+          const matches = [];
+          lines.forEach((lineText, idx) => {
+            if (lineText.toLowerCase().includes(query) && matches.length < 25) {
+              matches.push({ line: idx + 1, preview: lineText.trim().slice(0, 140) });
+            }
+          });
+
+          if (pathMatch || matches.length > 0) {
+            results.push({ path: relPath, pathMatch, matches });
+          }
+        }
+      };
+
+      await walk(projectDir);
+      res.json({ success: true, query, results });
+    } catch (error) {
+      handlePathError(res, error);
+    }
+  });
+
   // Workspace file trees & file CRUD
   app.get('/api/projects/:name/structure', async (req, res) => {
     try {
