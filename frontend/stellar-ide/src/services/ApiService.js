@@ -38,13 +38,13 @@ export const getProjects = async () => {
   }
 };
 
-export const createProject = async (name) => {
+export const createProject = async (name, template) => {
   try {
     console.log('Creating project:', name);
     const response = await fetch(`${API_URL}/projects`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name })
+      body: JSON.stringify(template ? { name, template } : { name })
     });
 
     const data = await response.json();

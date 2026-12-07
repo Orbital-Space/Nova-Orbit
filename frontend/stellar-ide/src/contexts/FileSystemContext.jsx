@@ -1,4 +1,5 @@
-import { createContext, useContext, useState, useEffect } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { extractProjectName } from '../services/fileSystem.js';
 import {
   getProjects,
   getProjectFiles,
@@ -21,43 +22,42 @@ export const FileSystemProvider = ({ children }) => {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
   
+  const setNormalizedProjects = useCallback((items) => {
+    if (!Array.isArray(items)) {
+      setProjects([]);
+      return;
+    }
+    setProjects(items.map(extractProjectName).filter(Boolean));
+  }, []);
+
+  const refreshProjects = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const projectsData = await getProjects();
+      if (projectsData && Array.isArray(projectsData)) {
+        const projectNames = projectsData.map(extractProjectName).filter(Boolean);
+        setProjects(projectNames);
+        if (!activeProject && projectNames.length > 0) {
+          setActiveProject(projectNames[0]);
+        }
+        return projectNames;
+      }
+      setProjects([]);
+      return [];
+    } catch (error) {
+      console.error('Error loading projects:', error);
+      setError('Failed to load projects: ' + error.message);
+      setProjects([]);
+      return [];
+    } finally {
+      setIsLoading(false);
+    }
+  }, [activeProject]);
+
   // Load projects on mount
   useEffect(() => {
-    const loadProjects = async () => {
-      console.log('Loading projects...');
-      setIsLoading(true);
-      setError(null);
-      
-      try {
-        const projectsData = await getProjects();
-        console.log('Projects loaded:', projectsData);
-        
-        if (projectsData && Array.isArray(projectsData)) {
-          // Extract project names from the API response
-          const projectNames = projectsData.map(p => p.name);
-          console.log('Project names:', projectNames);
-          
-          setProjects(projectNames);
-          
-          // If no active project, set the first one
-          if (!activeProject && projectNames.length > 0) {
-            console.log('Setting active project to:', projectNames[0]);
-            setActiveProject(projectNames[0]);
-          }
-        } else {
-          console.warn('Unexpected projects data format:', projectsData);
-          setProjects([]);
-        }
-      } catch (error) {
-        console.error('Error loading projects:', error);
-        setError('Failed to load projects: ' + error.message);
-        setProjects([]);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    
-    loadProjects();
+    refreshProjects();
   }, []);
   
   // Load project files when active project changes
@@ -90,13 +90,13 @@ export const FileSystemProvider = ({ children }) => {
   }, [activeProject]);
   
   // Create a new project
-  const createProject = async (projectName) => {
+  const createProject = async (projectName, template) => {
     try {
       console.log('Creating project:', projectName);
       setError(null);
       setIsLoading(true);
       
-      const result = await createProjectAPI(projectName);
+      const result = await createProjectAPI(projectName, template);
       console.log('Project creation result:', result);
       
       // Add to projects list and switch to it
@@ -341,6 +341,8 @@ export const FileSystemProvider = ({ children }) => {
     error,
     activeProject,
     projects,
+    setProjects: setNormalizedProjects,
+    refreshProjects,
     createProject,
     switchProject,
     getFileContent: getFileContentFromAPI,

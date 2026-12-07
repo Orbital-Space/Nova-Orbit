@@ -4,6 +4,7 @@ import { useParams, Navigate } from 'react-router-dom';
 import Header from '../components/layout/Header';
 import ProjectCodeWorkspace from '../components/project/ProjectCodeWorkspace';
 import Terminal from '../components/terminal/Terminal';
+import { extractProjectName } from '../services/fileSystem.js';
 
 const BackendCodePage = () => {
   const { projectName } = useParams();
@@ -20,9 +21,8 @@ const BackendCodePage = () => {
         const response = await fetch('http://localhost:5001/api/projects');
         const data = await response.json();
         
-        if (data.success && data.projects) {
-          setProjects(data.projects);
-          console.log("Loaded projects in page:", data.projects);
+        if (data.success && Array.isArray(data.projects)) {
+          setProjects(data.projects.map(extractProjectName).filter(Boolean));
         }
       } catch (error) {
         console.error('Error fetching projects:', error);

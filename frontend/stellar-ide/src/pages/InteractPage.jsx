@@ -4,6 +4,7 @@ import Header from '../components/layout/Header';
 import ContractInteractionPanel from '../components/blockchain/ContractInteractionPanel';
 import { useFileSystem } from '../contexts/FileSystemContext';
 import { useBlockchain } from '../contexts/BlockchainContext';
+import { extractProjectName } from '../services/fileSystem.js';
 
 const InteractPage = () => {
   const { projects, activeProject, switchProject } = useFileSystem();
@@ -37,11 +38,10 @@ const InteractPage = () => {
       const response = await fetch('http://localhost:5001/api/projects');
       const data = await response.json();
 
-      if (data.success && data.projects) {
-        // This is handled by the FileSystemContext,
-        // but we need to trigger a refresh
-        if (data.projects.length > 0 && !selectedProject) {
-          setSelectedProject(data.projects[0]);
+      if (data.success && Array.isArray(data.projects)) {
+        const names = data.projects.map(extractProjectName).filter(Boolean);
+        if (names.length > 0 && !selectedProject) {
+          setSelectedProject(names[0]);
         }
       }
     } catch (error) {

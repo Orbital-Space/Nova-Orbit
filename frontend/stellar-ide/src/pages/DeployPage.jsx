@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import Header from '../components/layout/Header';
 import ContractDeployer from '../components/blockchain/ContractDeployer';
 import { useFileSystem } from '../contexts/FileSystemContext';
-import { BlockchainProvider } from '../contexts/BlockchainContext';
+import { extractProjectName } from '../services/fileSystem.js';
 
 const DeployPage = () => {
   const { projects, activeProject, switchProject, setProjects } = useFileSystem();
@@ -16,10 +16,11 @@ const DeployPage = () => {
       const response = await fetch('http://localhost:5001/api/projects');
       const data = await response.json();
 
-      if (data.success && data.projects) {
-        setProjects(data.projects);
-        if (data.projects.length > 0 && !selectedProject) {
-          setSelectedProject(data.projects[0]);
+      if (data.success && Array.isArray(data.projects)) {
+        const names = data.projects.map(extractProjectName).filter(Boolean);
+        setProjects(names);
+        if (names.length > 0 && !selectedProject) {
+          setSelectedProject(names[0]);
         }
       }
     } catch (error) {

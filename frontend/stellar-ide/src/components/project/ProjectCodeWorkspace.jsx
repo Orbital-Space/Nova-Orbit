@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react';
 import BackendFileExplorer from './BackendFileExplorer';
 import ProjectCodeEditor from './ProjectCodeEditor';
+import { extractProjectName } from '../../services/fileSystem.js';
 
 const ProjectCodeWorkspace = ({ projectName }) => {
   const [activeFile, setActiveFile] = useState(null);
@@ -17,9 +18,9 @@ const ProjectCodeWorkspace = ({ projectName }) => {
         const response = await fetch('http://localhost:5001/api/projects');
         const data = await response.json();
         
-        if (data.success && data.projects) {
-          setProjectsList(data.projects);
-          console.log("Loaded projects:", data.projects);
+        if (data.success && Array.isArray(data.projects)) {
+          const names = data.projects.map(extractProjectName).filter(Boolean);
+          setProjectsList(names);
         }
       } catch (error) {
         console.error('Error fetching projects:', error);
