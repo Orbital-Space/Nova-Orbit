@@ -1,16 +1,29 @@
 // src/components/layout/Header.jsx
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useFileSystem } from '../../contexts/FileSystemContext';
 import { useBlockchain } from '../../contexts/BlockchainContext';
 import novaLogo from '../../assets/novaorbit-logo.svg';
+import CommandPalette from '../common/CommandPalette';
 
 const Header = () => {
   const { theme, toggleTheme } = useTheme();
   const { activeProject } = useFileSystem();
   const { activeAccount, accounts, network, changeNetwork } = useBlockchain();
   const location = useLocation();
+  const [paletteOpen, setPaletteOpen] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
   
   // Get active account details
   const getActiveAccountDetails = () => {
@@ -75,6 +88,16 @@ const Header = () => {
       </div>
       
       <div className="header-right">
+        <button
+          type="button"
+          className="palette-trigger"
+          onClick={() => setPaletteOpen(true)}
+          title="Open Command Palette (Ctrl+K)"
+        >
+          <span>Search / Run</span>
+          <kbd>Ctrl+K</kbd>
+        </button>
+
         <div className="network-selector">
           <select 
             value={network}
@@ -108,6 +131,8 @@ const Header = () => {
           </Link>
         )}
       </div>
+
+      <CommandPalette isOpen={paletteOpen} onClose={() => setPaletteOpen(false)} />
       
       <style jsx>{`
         .header {
@@ -174,6 +199,32 @@ const Header = () => {
         
         .network-selector {
           margin-right: 16px;
+        }
+
+        .palette-trigger {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          margin-right: 14px;
+          padding: 6px 10px;
+          background-color: var(--background-tertiary);
+          border: 1px solid rgba(255, 255, 255, 0.1);
+          border-radius: var(--border-radius);
+          color: var(--text-secondary);
+          font-size: 12px;
+        }
+
+        .palette-trigger:hover {
+          border-color: var(--space-light-blue);
+          color: var(--text-primary);
+        }
+
+        .palette-trigger kbd {
+          font-size: 10px;
+          padding: 1px 5px;
+          border-radius: 3px;
+          background: rgba(255, 255, 255, 0.08);
+          color: var(--text-primary);
         }
         
         .network-select {
