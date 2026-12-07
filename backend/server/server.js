@@ -506,18 +506,28 @@ const createApp = (options = {}) => {
         ['contract', 'optimize', '--wasm', wasmPath],
         { cwd: projectDir }
       );
+      const wasmStats = await fs.stat(wasmPath).catch(() => ({ size: 0 }));
+      const combinedOutput = [buildResult.stdout, buildResult.stderr, optimizeResult.stdout]
+        .filter(Boolean)
+        .join('\n');
 
       res.json({
         success: true,
+        output: combinedOutput,
         buildOutput: buildResult.stdout,
         optimizeOutput: optimizeResult.stdout,
         wasmFile: wasmFileName,
+        wasmSizeBytes: wasmStats.size,
+        diagnostics: parseRustDiagnostics(combinedOutput),
       });
     } catch (error) {
+      const combinedOutput = [error.stdout, error.stderr, error.message].filter(Boolean).join('\n');
       res.status(500).json({
         success: false,
         error: `Command execution failed: ${error.message}`,
+        output: combinedOutput,
         stderr: error.stderr || '',
+        diagnostics: parseRustDiagnostics(combinedOutput),
       });
     }
   });
