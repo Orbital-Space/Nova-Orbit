@@ -4,9 +4,16 @@
 
 import { useState, useEffect } from 'react';
 import { useBlockchain } from '../../contexts/BlockchainContext';
+import {
+  getHorizonServer,
+  fetchAccount,
+  fetchAccountTransactions,
+  fetchTransaction,
+} from '../../services/stellarSDK';
+import { API_ENDPOINTS } from '../../config/networkConfig';
 
 const BlockchainExplorer = () => {
-  const { network } = useBlockchain();
+  const { network, contractInstances } = useBlockchain();
   const [searchInput, setSearchInput] = useState('');
   const [searchType, setSearchType] = useState('account'); // account, transaction, contract
   const [searchResult, setSearchResult] = useState(null);
@@ -14,133 +21,115 @@ const BlockchainExplorer = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
   
-  // Fetch recent transactions (mock data for now)
+  // Fetch live recent transactions from Horizon
   useEffect(() => {
     const fetchRecentTransactions = async () => {
       setIsLoading(true);
-      
       try {
-        // In a real implementation, this would call a blockchain API
-        // For now, we'll use mock data
-        setTimeout(() => {
-          setRecentTransactions([
-            {
-              hash: 'Tx0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
-              from: 'G...1234',
-              to: 'G...5678',
-              amount: '100',
-              asset: 'XLM',
-              time: new Date().toISOString(),
-              status: 'success'
-            },
-            {
-              hash: 'Tx9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba',
-              from: 'G...5678',
-              to: 'G...9012',
-              amount: '250',
-              asset: 'XLM',
-              time: new Date(Date.now() - 300000).toISOString(),
-              status: 'success'
-            },
-            {
-              hash: 'Txabcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789',
-              from: 'G...3456',
-              to: 'G...7890',
-              amount: '500',
-              asset: 'XLM',
-              time: new Date(Date.now() - 600000).toISOString(),
-              status: 'success'
-            }
-          ]);
-          setIsLoading(false);
-        }, 1000);
+        const server = getHorizonServer(network);
+        const page = await server.transactions().limit(5).order('desc').call();
+        const mapped = (page.records || []).map((tx) => ({
+          hash: tx.hash,
+          from: tx.source_account,
+          to: `${tx.operation_count || 1} op(s)`,
+          amount: (Number(tx.fee_charged || 100) / 10_000_000).toFixed(5),
+          asset: 'XLM fee',
+          time: tx.created_at,
+          status: tx.successful ? 'success' : 'failed',
+        }));
+        setRecentTransactions(mapped);
       } catch (err) {
         console.error('Error fetching recent transactions:', err);
-        setError('Failed to fetch recent transactions');
+        setRecentTransactions([]);
+        setError(`Could not reach Horizon for ${network}: ${err.message}`);
+      } finally {
         setIsLoading(false);
       }
     };
-    
+
     fetchRecentTransactions();
   }, [network]);
-  
-  // Handle search
+
+  // Handle search against Horizon or contract registry
   const handleSearch = async (e) => {
     e.preventDefault();
-    
-    if (!searchInput.trim()) return;
-    
+    const query = searchInput.trim();
+    if (!query) return;
+
     setIsLoading(true);
     setError(null);
     setSearchResult(null);
-    
+
     try {
-      // In a real implementation, this would call a blockchain API
-      // For now, we'll use mock data based on search type
-      setTimeout(() => {
-        switch (searchType) {
-          case 'account':
-            setSearchResult({
-              type: 'account',
-              publicKey: searchInput.length > 10 ? searchInput : 'G' + 'A'.repeat(55),
-              balance: '10000.0000000',
-              sequence: '123456789',
-              numSubEntries: 3,
-              lastModified: new Date().toISOString(),
-              transactions: [
-                {
-                  hash: 'Tx0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
-                  time: new Date().toISOString(),
-                  status: 'success'
-                },
-                {
-                  hash: 'Tx9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba',
-                  time: new Date(Date.now() - 300000).toISOString(),
-                  status: 'success'
-                }
-              ]
-            });
-            break;
-          case 'transaction':
-            setSearchResult({
-              type: 'transaction',
-              hash: searchInput.length > 10 ? searchInput : 'Tx' + '0'.repeat(64),
-              ledger: 40507095,
-              time: new Date().toISOString(),
-              fee: '0.00001',
-              status: 'success',
-              operations: [
-                {
-                  type: 'payment',
-                  from: 'G...1234',
-                  to: 'G...5678',
-                  amount: '100',
-                  asset: 'XLM'
-                }
-              ]
-            });
-            break;
-          case 'contract':
-            setSearchResult({
-              type: 'contract',
-              contractId: searchInput.length > 10 ? searchInput : 'C' + 'A'.repeat(55),
-              wasmHash: 'WASM' + '0'.repeat(60),
-              created: new Date().toISOString(),
-              owner: 'G...1234',
-              methods: [
-                { name: 'hello', args: ['symbol'] },
-                { name: 'transfer', args: ['address', 'u32'] }
-              ]
-            });
-            break;
-          default:
-            setError('Invalid search type');
+      if (searchType === 'account') {
+        const [accountData, txs] = await Promise.all([
+          fetchAccount(query, network),
+          fetchAccountTransactions(query, network, 5),
+        ]);
+        setSearchResult({
+          type: 'account',
+          publicKey: accountData.publicKey,
+          balance: accountData.nativeBalance,
+          sequence: accountData.sequence,
+          numSubEntries: accountData.subentryCount,
+          lastModified: txs[0]?.createdAt || new Date().toISOString(),
+          transactions: txs.map((tx) => ({
+            hash: tx.hash,
+            time: tx.createdAt,
+            status: tx.successful ? 'success' : 'failed',
+          })),
+        });
+      } else if (searchType === 'transaction') {
+        const server = getHorizonServer(network);
+        const [txData, opsPage] = await Promise.all([
+          fetchTransaction(query, network),
+          server.operations().forTransaction(query).limit(10).call(),
+        ]);
+        setSearchResult({
+          type: 'transaction',
+          hash: txData.hash,
+          ledger: txData.ledger,
+          time: txData.createdAt,
+          fee: (Number(txData.feeCharged || 100) / 10_000_000).toFixed(5),
+          status: txData.successful ? 'success' : 'failed',
+          operations: (opsPage.records || []).map((op) => ({
+            type: op.type,
+            from: op.from || op.source_account || txData.sourceAccount,
+            to: op.to || op.account || 'N/A',
+            amount: op.amount || op.starting_balance || '-',
+            asset: op.asset_code || 'XLM',
+          })),
+        });
+      } else if (searchType === 'contract') {
+        let localMatch = (contractInstances || []).find((c) => c.contractId === query);
+        if (!localMatch) {
+          const res = await fetch(`${API_ENDPOINTS.backendBaseUrl}/contracts/${encodeURIComponent(query)}`);
+          if (res.ok) {
+            const data = await res.json();
+            localMatch = data.contract || null;
+          }
         }
-        setIsLoading(false);
-      }, 1000);
+        if (!localMatch) {
+          throw new Error(`Contract ${query} was not found in your deployed contracts registry.`);
+        }
+        setSearchResult({
+          type: 'contract',
+          contractId: localMatch.contractId,
+          wasmHash: localMatch.wasmHash || 'Deployed via NovaOrbit CLI',
+          created: localMatch.createdAt || new Date().toISOString(),
+          owner: localMatch.ownerKey || 'Unknown',
+          methods: (localMatch.abi?.functions || []).map((f) => ({
+            name: f.name,
+            args: (f.parameters || []).map((p) => p.type),
+          })),
+        });
+      } else {
+        setError('Invalid search type');
+      }
     } catch (err) {
       console.error('Error searching:', err);
-      setError('Search failed. Please try again.');
+      setError(err.message || 'Search failed.');
+    } finally {
       setIsLoading(false);
     }
   };
