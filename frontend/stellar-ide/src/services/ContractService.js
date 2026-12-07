@@ -1,5 +1,8 @@
 // src/services/ContractService.js
-const API_URL = 'http://localhost:5001/api';
+import { parseAbi } from './aiService.js';
+import { API_ENDPOINTS } from '../config/networkConfig.js';
+
+const API_URL = API_ENDPOINTS.backendBaseUrl;
 
 // Get contract ID for a project
 export const getContractId = async (projectName) => {
@@ -61,9 +64,15 @@ export const saveContractId = async (projectName, contractId) => {
 };
 
 // Invoke a contract function
-export const invokeContractFunction = async (contractId, functionName, args, source, network = 'testnet') => {
+export const invokeContractFunction = async (
+  contractId,
+  functionName,
+  args,
+  source,
+  network = 'testnet',
+  simulateOnly = false
+) => {
   try {
-    console.log(`Invoking contract function ${functionName} on contract ${contractId}`);
     const response = await fetch(`${API_URL}/contracts/invoke`, {
       method: 'POST',
       headers: {
@@ -74,7 +83,8 @@ export const invokeContractFunction = async (contractId, functionName, args, sou
         function: functionName,
         args,
         source,
-        network
+        network,
+        simulateOnly
       })
     });
     
@@ -129,31 +139,11 @@ export const getContractAbi = async (projectName) => {
       throw new Error('Failed to get contract source code');
     }
     
-    // Call the AI agent to analyze the code and generate an ABI
-    console.log(`Calling agent to analyze contract code for project ${projectName}`);
-    
-    const agentResponse = await fetch('http://localhost:8000/functioniser', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        code: sourceData.content
-      })
-    });
-    
-    if (!agentResponse.ok) {
-      throw new Error(`Agent API error: ${agentResponse.status}`);
+    const abiData = await parseAbi({ code: sourceData.content });
+    if (!abiData || !Array.isArray(abiData.functions)) {
+      throw new Error('Failed to extract ABI for contract');
     }
-    
-    const abiData = await agentResponse.json();
-    
-    // Process the ABI from the agent
-    if (!abiData) {
-      throw new Error('Failed to get ABI from the agent');
-    }
-    
-    console.log(`Generated ABI for project ${projectName}:`, abiData);
+
     return abiData;
     
   } catch (error) {

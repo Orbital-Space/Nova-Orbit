@@ -2,7 +2,7 @@
 import { useState, useEffect } from 'react';
 import { useBlockchain } from '../../contexts/BlockchainContext';
 import { useFileSystem } from '../../contexts/FileSystemContext';
-import { getContractId, getContractAbi, invokeContractFunction } from '../../services/ContractService';
+import { getContractId, getContractAbi } from '../../services/ContractService';
 
 const ContractInteractionPanel = ({ directContractId, directFunction }) => {
   const { accounts, activeAccount, network, callContract } = useBlockchain();
@@ -17,6 +17,7 @@ const ContractInteractionPanel = ({ directContractId, directFunction }) => {
   const [selectedFunction, setSelectedFunction] = useState(null);
   const [functionParams, setFunctionParams] = useState({});
   const [functionResult, setFunctionResult] = useState(null);
+  const [simulateOnly, setSimulateOnly] = useState(false);
   
   // Initialize from props or context
   useEffect(() => {
@@ -176,27 +177,32 @@ const ContractInteractionPanel = ({ directContractId, directFunction }) => {
     setFunctionResult(null);
     
     try {
-      // 1. Prepare function arguments
-      const args = selectedFunction.parameters
-        .filter(param => !(param.name === 'env' && param.type === 'Env'))
-        .map(param => convertParamValue(functionParams[param.name], param.type));
-      
-      // 2. Get the source account name
-      const sourceAccount = accounts.find(acc => acc.publicKey === activeAccount)?.name;
+      const namedArgs = {};
+      selectedFunction.parameters
+        .filter((param) => !(param.name === 'env' && param.type === 'Env'))
+        .forEach((param) => {
+          const converted = convertParamValue(functionParams[param.name], param.type);
+          if (converted !== null) {
+            namedArgs[param.name] = converted;
+          }
+        });
+
+      const sourceAccount = accounts.find((acc) => acc.publicKey === activeAccount)?.name;
       if (!sourceAccount) {
         throw new Error('Could not find source account name');
       }
-      
-      // 3. Call the contract function using our service
-      const callResult = await invokeContractFunction(
-        contractId,
-        selectedFunction.name,
-        args,
-        sourceAccount,
-        network
+
+      const callResult = await callContract(contractId, selectedFunction.name, namedArgs, {
+        source: sourceAccount,
+        network,
+        simulateOnly,
+      });
+
+      setSuccess(
+        simulateOnly
+          ? `Dry-run simulation succeeded for ${selectedFunction.name}`
+          : `Function ${selectedFunction.name} executed successfully!`
       );
-      
-      setSuccess(`Function ${selectedFunction.name} executed successfully!`);
       setFunctionResult(callResult.result);
     } catch (err) {
       console.error('Error executing function:', err);
@@ -274,11 +280,11 @@ const ContractInteractionPanel = ({ directContractId, directFunction }) => {
                 {contractId ? (
                   <div className="contract-id">
                     <span className="id-text">{contractId}</span>
-                    <button 
+                    <button
                       className="copy-button"
                       onClick={() => {
                         navigator.clipboard.writeText(contractId);
-                        alert('Contract ID copied to clipboard!');
+                        setSuccess('Contract ID copied to clipboard!');
                       }}
                     >
                       Copy
@@ -351,12 +357,33 @@ const ContractInteractionPanel = ({ directContractId, directFunction }) => {
                   ))}
                 </div>
                 
+                <label
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    marginBottom: '12px',
+                    fontSize: '13px',
+                    color: 'var(--text-secondary)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={simulateOnly}
+                    onChange={(e) => setSimulateOnly(e.target.checked)}
+                  />
+                  Dry-run simulation only (--sim-only)
+                </label>
+
                 <button 
                   className="execute-button"
                   onClick={executeFunction}
                   disabled={isLoading || !contractId || !activeAccount}
                 >
-                  {isLoading ? 'Executing...' : 'Execute Function'}
+                  {isLoading
+                    ? simulateOnly ? 'Simulating...' : 'Executing...'
+                    : simulateOnly ? 'Simulate Call' : 'Execute Function'}
                 </button>
                 
                 {!contractId && (
