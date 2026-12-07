@@ -1,16 +1,99 @@
-from groq import Groq, AsyncGroq
-import os
 import json
-from dotenv import load_dotenv
-import asyncio
+import re
+from config import FUNCTIONISER_MODEL, get_groq_client
 
-# Load environment variables from .env file
-load_dotenv()
 
-# Initialize Groq client
-client = AsyncGroq(
-    api_key=os.environ.get("GROQ_API_KEY"),
-)
+def _split_top_level_params(raw: str):
+    parts = []
+    current = []
+    angle_depth = 0
+    paren_depth = 0
+    bracket_depth = 0
+
+    for ch in raw:
+        if ch == "<":
+            angle_depth += 1
+        elif ch == ">":
+            angle_depth = max(0, angle_depth - 1)
+        elif ch == "(":
+            paren_depth += 1
+        elif ch == ")":
+            paren_depth = max(0, paren_depth - 1)
+        elif ch == "[":
+            bracket_depth += 1
+        elif ch == "]":
+            bracket_depth = max(0, bracket_depth - 1)
+
+        if ch == "," and angle_depth == 0 and paren_depth == 0 and bracket_depth == 0:
+            item = "".join(current).strip()
+            if item:
+                parts.append(item)
+            current = []
+        else:
+            current.append(ch)
+
+    tail = "".join(current).strip()
+    if tail:
+        parts.append(tail)
+    return parts
+
+
+def _extract_contract_impl_blocks(code: str):
+    blocks = []
+    pattern = re.compile(r"#\[contractimpl\]\s*impl(?:\s*<[^>]+>)?\s+[A-Za-z0-9_]+\s*\{")
+    for match in pattern.finditer(code):
+        brace_start = code.find("{", match.start())
+        if brace_start == -1:
+            continue
+        depth = 1
+        idx = brace_start + 1
+        while idx < len(code) and depth > 0:
+            if code[idx] == "{":
+                depth += 1
+            elif code[idx] == "}":
+                depth -= 1
+            idx += 1
+        blocks.append(code[brace_start + 1 : idx - 1])
+    return blocks or [code]
+
+
+def parse_contract_abi_deterministic(contract_code: str) -> dict:
+    """Deterministically parse #[contractimpl] public methods when LLM is unavailable."""
+    if not contract_code or not isinstance(contract_code, str):
+        return {"functions": [], "source": "deterministic-fallback"}
+
+    cleaned = re.sub(r"//[^\n]*", "", contract_code)
+    fn_pattern = re.compile(
+        r"pub\s+fn\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*\(([\s\S]*?)\)\s*(?:->\s*([^\s{]+(?:\s*<[^>]+>)?))?\s*\{"
+    )
+
+    functions = []
+    for block in _extract_contract_impl_blocks(cleaned):
+        for fn_match in fn_pattern.finditer(block):
+            fn_name = fn_match.group(1)
+            raw_params = fn_match.group(2)
+            raw_return = (fn_match.group(3) or "void").strip()
+
+            parameters = []
+            for seg in _split_top_level_params(raw_params):
+                if ":" not in seg:
+                    continue
+                p_name, p_type = seg.split(":", 1)
+                clean_name = re.sub(r"^mut\s+", "", p_name.strip())
+                clean_type = re.sub(r"\s+", " ", p_type.strip())
+                if clean_name == "env" or clean_type in ("Env", "&Env"):
+                    continue
+                parameters.append({"name": clean_name, "type": clean_type})
+
+            functions.append(
+                {
+                    "name": fn_name,
+                    "parameters": parameters,
+                    "returns": "void" if raw_return == "()" else raw_return,
+                }
+            )
+
+    return {"functions": functions, "source": "deterministic-fallback"}
 
 async def generate_prompt(contract_code: str) -> str:
     """
@@ -143,39 +226,38 @@ async def generate_prompt(contract_code: str) -> str:
 
 async def analyze_contract(contract_code: str) -> dict:
     """
-    Main function to:
-    1. Generate the analysis prompt
-    2. Call Groq API
-    3. Return structured function metadata
+    Analyze contract code using Groq when configured, falling back to
+    deterministic Rust AST/regex extraction when unavailable.
     """
+    client = get_groq_client()
+    if client is None:
+        return parse_contract_abi_deterministic(contract_code)
+
     prompt = await generate_prompt(contract_code)
-    
-    # Debug: print the contract code being analyzed (first 200 chars)
-    print(f"Analyzing contract (preview): {contract_code[:200]}...")
 
     try:
         response = await client.chat.completions.create(
-            model="deepseek-r1-distill-llama-70b",
+            model=FUNCTIONISER_MODEL,
             messages=[{"role": "user", "content": prompt}],
-            temperature=0.05,  # Lower temp for precise formatting
+            temperature=0.05,
             response_format={"type": "json_object"},
-            max_tokens=2048
+            max_tokens=2048,
         )
 
-        # Parse and validate the response
         result = json.loads(response.choices[0].message.content)
         if not isinstance(result, dict) or "functions" not in result:
             raise ValueError("Invalid response format")
 
         for function in result["functions"]:
             function["parameters"] = [
-                param for param in function["parameters"] 
+                param for param in function.get("parameters", [])
                 if param.get("name") != "env"
             ]
+        result["source"] = "groq-llm"
         return result
 
-    except Exception as e:
-        return {"error": str(e)}
+    except Exception:
+        return parse_contract_abi_deterministic(contract_code)
 
 async def functionizer_agent(contract_code):
     """
