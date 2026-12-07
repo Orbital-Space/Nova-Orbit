@@ -1,6 +1,9 @@
 {
-  "name": "stellar-ide",
-  "version": "0.1.0",
+  "name": "novaorbit-ide",
+  "version": "1.0.0",
+  "description": "NovaOrbit — AI-Powered Stellar & Soroban Smart Contract IDE",
+  "author": "CodingBabe-1",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "scripts": {
