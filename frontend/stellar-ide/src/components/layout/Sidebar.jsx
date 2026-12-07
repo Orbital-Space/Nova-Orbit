@@ -2,20 +2,24 @@ import { useState, useEffect } from 'react';
 import FileTree from '../editor/FileTree';
 import { useBlockchain } from '../../contexts/BlockchainContext';
 import { useFileSystem } from '../../contexts/FileSystemContext';
+import { useEditor } from '../../contexts/EditorContext';
+import { getNetworkConfig } from '../../config/networkConfig';
+import { searchProjectOnBackend } from '../../services/fileSystem';
 import NewProjectModal from '../projects/NewProjectModal';
 import { getProjects } from '../../services/ApiService';
 
 const Sidebar = () => {
   const [activeTab, setActiveTab] = useState('files');
-  const { accounts, activeAccount, createAccount, importAccount, contractInstances } = useBlockchain();
-  const { 
-    searchFiles, 
-    projects, 
-    activeProject, 
-    switchProject, 
+  const { accounts, activeAccount, createAccount, importAccount, contractInstances, network, changeNetwork } = useBlockchain();
+  const {
+    searchFiles,
+    projects,
+    activeProject,
+    switchProject,
     isLoading,
-    createProject
   } = useFileSystem();
+  const { editorSettings, updateEditorSettings, openFile } = useEditor();
+  const currentNetworkConfig = getNetworkConfig(network);
   
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState([]);
@@ -50,15 +54,32 @@ const Sidebar = () => {
   ];
   
   const handleSearch = async () => {
-    if (searchQuery.trim()) {
-      try {
-        const results = await searchFiles(searchQuery);
-        setSearchResults(results);
-      } catch (error) {
-        console.error('Error searching files:', error);
-        setSearchResults([]);
-      }
-    } else {
+    const q = searchQuery.trim();
+    if (!q) {
+      setSearchResults([]);
+      return;
+    }
+    try {
+      const [localMatches, contentMatches] = await Promise.all([
+        Promise.resolve(searchFiles(q)).catch(() => []),
+        activeProject ? searchProjectOnBackend(activeProject, q).catch(() => []) : Promise.resolve([]),
+      ]);
+      const byPath = new Map();
+      (contentMatches || []).forEach((item) => {
+        byPath.set(item.path, {
+          name: item.path.split('/').pop(),
+          path: item.path,
+          matches: item.matches || [],
+        });
+      });
+      (localMatches || []).forEach((item) => {
+        if (!byPath.has(item.path)) {
+          byPath.set(item.path, item);
+        }
+      });
+      setSearchResults(Array.from(byPath.values()));
+    } catch (error) {
+      console.error('Error searching files:', error);
       setSearchResults([]);
     }
   };
@@ -84,15 +105,9 @@ const Sidebar = () => {
   };
   
   const handleProjectCreated = async (projectName) => {
-    setProjectCreating(true);
-    try {
-      await createProject(projectName);
-      setShowNewProjectModal(false);
-    } catch (error) {
-      console.error('Error creating project:', error);
-      // In a real app, you would show an error notification here
-    } finally {
-      setProjectCreating(false);
+    setShowNewProjectModal(false);
+    if (projectName) {
+      await switchProject(projectName);
     }
   };
   
@@ -339,11 +354,19 @@ const Sidebar = () => {
                     Found {searchResults.length} result{searchResults.length !== 1 ? 's' : ''}
                   </div>
                   {searchResults.map((result, index) => (
-                    <div key={index} className="search-result-item">
-                      <div className="result-filename">
-                        {result.name}
-                      </div>
+                    <div
+                      key={index}
+                      className="search-result-item"
+                      onClick={() => openFile(result.path)}
+                      style={{ cursor: 'pointer' }}
+                    >
+                      <div className="result-filename">{result.name}</div>
                       <div className="result-path">{result.path}</div>
+                      {result.matches?.[0] && (
+                        <div className="result-path" style={{ opacity: 0.8 }}>
+                          L{result.matches[0].line}: {result.matches[0].preview}
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -368,25 +391,37 @@ const Sidebar = () => {
                 
                 <div className="setting-item">
                   <span className="setting-label">Font Size</span>
-                  <select className="setting-control">
-                    <option value="12">12px</option>
-                    <option value="14">14px</option>
-                    <option value="16">16px</option>
-                    <option value="18">18px</option>
+                  <select
+                    className="setting-control"
+                    value={editorSettings.fontSize}
+                    onChange={(e) => updateEditorSettings({ fontSize: Number(e.target.value) })}
+                  >
+                    <option value={12}>12px</option>
+                    <option value={14}>14px</option>
+                    <option value={16}>16px</option>
+                    <option value={18}>18px</option>
                   </select>
                 </div>
                 
                 <div className="setting-item">
                   <span className="setting-label">Tab Size</span>
-                  <select className="setting-control">
-                    <option value="2">2 spaces</option>
-                    <option value="4">4 spaces</option>
+                  <select
+                    className="setting-control"
+                    value={editorSettings.tabSize}
+                    onChange={(e) => updateEditorSettings({ tabSize: Number(e.target.value) })}
+                  >
+                    <option value={2}>2 spaces</option>
+                    <option value={4}>4 spaces</option>
                   </select>
                 </div>
                 
                 <div className="setting-item">
                   <span className="setting-label">Word Wrap</span>
-                  <select className="setting-control">
+                  <select
+                    className="setting-control"
+                    value={editorSettings.wordWrap}
+                    onChange={(e) => updateEditorSettings({ wordWrap: e.target.value })}
+                  >
                     <option value="off">Off</option>
                     <option value="on">On</option>
                   </select>
@@ -394,12 +429,22 @@ const Sidebar = () => {
                 
                 <div className="setting-item">
                   <span className="setting-label">Auto Save</span>
-                  <input type="checkbox" className="setting-control" defaultChecked />
+                  <input
+                    type="checkbox"
+                    className="setting-control"
+                    checked={Boolean(editorSettings.autoSave)}
+                    onChange={(e) => updateEditorSettings({ autoSave: e.target.checked })}
+                  />
                 </div>
                 
                 <div className="setting-item">
                   <span className="setting-label">Minimap</span>
-                  <input type="checkbox" className="setting-control" defaultChecked />
+                  <input
+                    type="checkbox"
+                    className="setting-control"
+                    checked={Boolean(editorSettings.minimap)}
+                    onChange={(e) => updateEditorSettings({ minimap: e.target.checked })}
+                  />
                 </div>
               </div>
               
@@ -408,8 +453,13 @@ const Sidebar = () => {
                 
                 <div className="setting-item">
                   <span className="setting-label">Default Network</span>
-                  <select className="setting-control">
+                  <select
+                    className="setting-control"
+                    value={network}
+                    onChange={(e) => changeNetwork(e.target.value)}
+                  >
                     <option value="testnet">Testnet</option>
+                    <option value="futurenet">Futurenet</option>
                     <option value="mainnet">Mainnet</option>
                     <option value="local">Local</option>
                   </select>
@@ -420,7 +470,8 @@ const Sidebar = () => {
                   <input 
                     type="text" 
                     className="setting-control text-input" 
-                    defaultValue="https://horizon-testnet.stellar.org"
+                    value={currentNetworkConfig.horizonUrl}
+                    readOnly
                   />
                 </div>
                 
@@ -429,7 +480,8 @@ const Sidebar = () => {
                   <input 
                     type="text" 
                     className="setting-control text-input" 
-                    defaultValue="https://soroban-testnet.stellar.org"
+                    value={currentNetworkConfig.sorobanRpcUrl}
+                    readOnly
                   />
                 </div>
               </div>
