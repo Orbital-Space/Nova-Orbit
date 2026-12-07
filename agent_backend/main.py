@@ -6,6 +6,7 @@ import uvicorn
 
 from config import DEFAULT_MODEL, is_llm_configured
 from utils import query_handler, functioniser, explain_code
+from security_agent import audit_contract
 
 app = FastAPI(title="NovaOrbit AI Agent API", version="1.0.0")
 
@@ -57,6 +58,11 @@ async def async_functioniser(request: FunCode):
 @app.post("/explain")
 async def async_explain(request: ExplainRequest):
     return await explain_code(request.code, request.query or "Explain this Soroban code")
+
+
+@app.post("/audit")
+async def async_audit(request: FunCode):
+    return await audit_contract(request.code)
 
 
 if __name__ == "__main__":
