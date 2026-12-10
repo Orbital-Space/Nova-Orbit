@@ -76,6 +76,12 @@ Runs at `http://localhost:8000`. Health check: `GET http://localhost:8000/health
 
 ---
 
+## 🤝 Contributing
+
+Contributions are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for local setup, test commands, and pull request guidelines, or browse open [Issues](https://github.com/Orbital-Space/Nova-Orbit/issues).
+
+---
+
 ## 👥 Attribution & Credits
 
 NovaOrbit is built on top of **StellarOrbit** (Aleph Hackathon 2024 Stellar Track Winner & Top Overall Project).
