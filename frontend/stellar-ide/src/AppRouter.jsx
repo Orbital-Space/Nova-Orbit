@@ -2,7 +2,7 @@
 // UPDATE: src/AppRouter.jsx (update the import section at the top)
 // ====================================================================
 
-import { createBrowserRouter, RouterProvider } from 'react-router-dom';
+import { createBrowserRouter, Link, RouterProvider } from 'react-router-dom';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { FileSystemProvider } from './contexts/FileSystemContext';
 import { BlockchainProvider } from './contexts/BlockchainContext';
@@ -48,13 +48,41 @@ const createRoutes = () => [
       path: '/explorer',
       element: <ExplorerPage />
     },
-    {
-      path: '/debug',
-      element: <APIDebugTester />
-    },
+    ...(import.meta.env.DEV
+      ? [
+          {
+            path: '/debug',
+            element: <APIDebugTester />
+          }
+        ]
+      : []),
     {
         path: '/transactions',
         element: <TransactionsPage />
+    },
+    {
+      path: '*',
+      element: (
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            height: '100vh',
+            backgroundColor: 'var(--background-primary, #1e1e1e)',
+            color: 'var(--text-primary, #ffffff)',
+            textAlign: 'center',
+            padding: '24px'
+          }}
+        >
+          <h1 style={{ fontSize: '48px', margin: '0 0 8px' }}>404</h1>
+          <p style={{ margin: '0 0 20px', opacity: 0.8 }}>Page not found</p>
+          <Link to="/" style={{ color: 'var(--accent-primary, #3b82f6)', textDecoration: 'underline' }}>
+            Back to IDE Editor
+          </Link>
+        </div>
+      )
     }
   ];
 
