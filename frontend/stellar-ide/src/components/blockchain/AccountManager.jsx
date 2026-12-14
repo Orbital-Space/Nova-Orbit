@@ -3,6 +3,7 @@
 // ====================================================================
 
 import { useState, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useBlockchain } from '../../contexts/BlockchainContext';
 
 const AccountManager = () => {
@@ -26,7 +27,8 @@ const AccountManager = () => {
   const [newSecretKey, setNewSecretKey] = useState('');
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(null);
-  const [isImporting, setIsImporting] = useState(false);
+  const { state } = useLocation();
+  const [isImporting, setIsImporting] = useState(state?.importAccount === true);
   const [selectedNetwork, setSelectedNetwork] = useState(network);
 
   // Refresh account list
