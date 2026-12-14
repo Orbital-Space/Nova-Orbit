@@ -1,5 +1,6 @@
 // src/components/editor/CodeEditor.jsx
 import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useEditor } from '../../contexts/EditorContext';
 import { useFileSystem } from '../../contexts/FileSystemContext';
 import useMonaco from '../../hooks/useMonaco';
@@ -10,7 +11,8 @@ import CompileButton from './CompileButton';
  * CodeEditor component with integrated Monaco editor, Copilot assistant, and compilation support
  * This component allows users to edit code files and get AI assistance
  */
-const CodeEditor = () => {
+const CodeEditor = ({ onNewProject }) => {
+  const navigate = useNavigate();
   const editorRef = useRef(null);
   const editorInstanceRef = useRef(null);
   const { monaco, isMonacoLoading } = useMonaco();
@@ -24,7 +26,7 @@ const CodeEditor = () => {
     undoEdit,
     redoEdit
   } = useEditor();
-  const { activeProject } = useFileSystem();
+  const { activeProject, projects, switchProject, isLoading } = useFileSystem();
   const [suggestions, setSuggestions] = useState([]);
   const [currentContent, setCurrentContent] = useState('');
   
@@ -493,15 +495,24 @@ const CodeEditor = () => {
               Get started by creating a new file or selecting an existing one from the file explorer.
             </p>
             <div className="quick-actions">
-              <button className="action-button">
+              <button className="action-button" onClick={onNewProject} disabled={isLoading}>
                 <span className="action-icon">📄</span>
                 <span>New Rust Contract</span>
               </button>
-              <button className="action-button">
+              <label className="action-button project-action">
                 <span className="action-icon">📂</span>
-                <span>Open Project</span>
-              </button>
-              <button className="action-button">
+                <span>{projects.length ? 'Open Project ▾' : 'No projects'}</span>
+                <select
+                  aria-label="Open Project"
+                  value={activeProject || ''}
+                  disabled={isLoading || !projects.length}
+                  onChange={(event) => switchProject(event.target.value)}
+                >
+                  <option value="" disabled>{projects.length ? 'Select project' : 'No projects'}</option>
+                  {projects.map((name) => <option key={name} value={name}>{name}</option>)}
+                </select>
+              </label>
+              <button className="action-button" onClick={() => navigate('/deploy')}>
                 <span className="action-icon">🚀</span>
                 <span>Deploy Example</span>
               </button>
@@ -676,6 +687,28 @@ const CodeEditor = () => {
           width: 140px;
         }
         
+        .project-action {
+          position: relative;
+          justify-content: center;
+        }
+
+        .project-action select {
+          position: absolute;
+          inset: 0;
+          width: 100%;
+          height: 100%;
+          opacity: 0;
+          cursor: pointer;
+        }
+
+        .project-action:focus-within {
+          outline: 2px solid var(--accent-primary);
+        }
+
+        .project-action select:disabled {
+          cursor: not-allowed;
+        }
+
         .action-button:hover {
           background-color: var(--background-secondary);
           transform: translateY(-2px);

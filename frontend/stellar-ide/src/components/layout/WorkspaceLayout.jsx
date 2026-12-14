@@ -8,10 +8,9 @@ import { useFileSystem } from '../../contexts/FileSystemContext';
 import { useEditor } from '../../contexts/EditorContext';
 import { useCompiler } from '../../hooks/useCompiler';
 
-const WorkspaceLayout = () => {
+const WorkspaceLayout = ({ isAIOpen, onToggleAI, onNewProject }) => {
   const [terminalHeight, setTerminalHeight] = useState(200);
   const [isTerminalVisible, setIsTerminalVisible] = useState(true);
-  const [isAIOpen, setIsAIOpen] = useState(false);
   const { activeProject } = useFileSystem();
   const { setDiagnostics, clearDiagnostics } = useEditor();
   const { runTests, isTesting } = useCompiler();
@@ -66,10 +65,10 @@ const WorkspaceLayout = () => {
           <EditorTabs />
           <EditorToolbar
             onRunTests={handleQuickTest}
-            onOpenAI={() => setIsAIOpen((prev) => !prev)}
+            onOpenAI={onToggleAI}
             isTesting={isTesting}
           />
-          <CodeEditor />
+          <CodeEditor onNewProject={onNewProject} />
         </div>
       
       {isTerminalVisible && (
@@ -97,7 +96,7 @@ const WorkspaceLayout = () => {
         </div>
       )}
       </div>
-      <AIAssistant isOpen={isAIOpen} onClose={() => setIsAIOpen(false)} />
+      <AIAssistant isOpen={isAIOpen} onClose={onToggleAI} />
 
       <style jsx>{`
         .workspace-shell {

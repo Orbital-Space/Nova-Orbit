@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import FileTree from '../editor/FileTree';
 import { useBlockchain } from '../../contexts/BlockchainContext';
 import { useFileSystem } from '../../contexts/FileSystemContext';
@@ -6,10 +7,10 @@ import { useEditor } from '../../contexts/EditorContext';
 import { useToast } from '../../contexts/ToastContext';
 import { getNetworkConfig } from '../../config/networkConfig';
 import { searchProjectOnBackend } from '../../services/fileSystem';
-import NewProjectModal from '../projects/NewProjectModal';
 import { getProjects } from '../../services/ApiService';
 
-const Sidebar = () => {
+const Sidebar = ({ isAIOpen, onToggleAI, onNewProject }) => {
+  const navigate = useNavigate();
   const toast = useToast();
   const [activeTab, setActiveTab] = useState('files');
   const { accounts, activeAccount, createAccount, importAccount, contractInstances, network, changeNetwork } = useBlockchain();
@@ -27,9 +28,7 @@ const Sidebar = () => {
   const [searchResults, setSearchResults] = useState([]);
   const [newAccountName, setNewAccountName] = useState('');
   const [secretKey, setSecretKey] = useState('');
-  const [showNewProjectModal, setShowNewProjectModal] = useState(false);
-  const [projectCreating, setProjectCreating] = useState(false);
-  
+
   // Fetch projects if needed
   useEffect(() => {
     if (projects.length === 0 && !isLoading) {
@@ -106,13 +105,6 @@ const Sidebar = () => {
     }
   };
   
-  const handleProjectCreated = async (projectName) => {
-    setShowNewProjectModal(false);
-    if (projectName) {
-      await switchProject(projectName);
-    }
-  };
-  
   // Fixed project switch handler
   const handleProjectSwitch = async (e) => {
     const projectName = e.target.value;
@@ -185,7 +177,7 @@ const Sidebar = () => {
                 value={activeProject || ''} 
                 onChange={handleProjectSwitch}
                 className="project-select"
-                disabled={isLoading || projectCreating}
+                disabled={isLoading}
               >
                 {/* Add a disabled default option to prevent empty selection */}
                 {!activeProject && (
@@ -205,8 +197,8 @@ const Sidebar = () => {
               <button 
                 className="icon-button" 
                 title="Create New Project"
-                onClick={() => setShowNewProjectModal(true)}
-                disabled={isLoading || projectCreating}
+                onClick={onNewProject}
+                disabled={isLoading}
               >
                 <span>+</span>
               </button>
@@ -221,10 +213,20 @@ const Sidebar = () => {
             <div className="panel-header">
               <h3>Accounts</h3>
               <div className="panel-actions">
-                <button className="icon-button" title="Create Account">
+                <button
+                  className="icon-button"
+                  title="Create Account"
+                  aria-label="Create Account"
+                  onClick={() => navigate('/accounts')}
+                >
                   <span>+</span>
                 </button>
-                <button className="icon-button" title="Import Account">
+                <button
+                  className="icon-button"
+                  title="Import Account"
+                  aria-label="Import Account"
+                  onClick={() => navigate('/accounts', { state: { importAccount: true } })}
+                >
                   <span>↓</span>
                 </button>
               </div>
@@ -291,10 +293,20 @@ const Sidebar = () => {
             <div className="panel-header">
               <h3>Contracts</h3>
               <div className="panel-actions">
-                <button className="icon-button" title="Deploy Contract">
+                <button
+                  className="icon-button"
+                  title="Deploy Contract"
+                  aria-label="Deploy Contract"
+                  onClick={() => navigate('/deploy')}
+                >
                   <span>🚀</span>
                 </button>
-                <button className="icon-button" title="Import Contract">
+                <button
+                  className="icon-button"
+                  title="Import Contract"
+                  aria-label="Import Contract"
+                  onClick={() => navigate('/deploy')}
+                >
                   <span>↓</span>
                 </button>
               </div>
@@ -503,20 +515,12 @@ const Sidebar = () => {
           </button>
         </div>
         <div className="ai-assistant-toggle">
-          <button className="ai-button">
+          <button className="ai-button" onClick={onToggleAI} aria-expanded={isAIOpen}>
             <span className="ai-icon">🤖</span>
             <span>AI Assistant</span>
           </button>
         </div>
       </div>
-      
-      {showNewProjectModal && (
-        <NewProjectModal 
-          onClose={() => setShowNewProjectModal(false)}
-          onProjectCreated={handleProjectCreated}
-          isLoading={projectCreating}
-        />
-      )}
       
       <style jsx>{`
         .sidebar {
